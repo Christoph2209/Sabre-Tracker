@@ -506,7 +506,9 @@ def common_item_graph(df, parent_frame):
             try:
                 item_id = int(row[f'item{i}'])
                 if item_id != 0:
-                    if item_id in items:
+                    if item_id == 2055 or item_id == 3340 or item_id == 3364:
+                        print("no thanks")
+                    elif item_id in items:
                         items[item_id] += 1
                     else:
                         items[item_id] = 1
@@ -539,7 +541,7 @@ def common_item_graph(df, parent_frame):
     ax.set_yticks(range(len(item_names)))
     ax.set_yticklabels(item_names, color='#f8f8f8', fontsize=8)
     ax.set_xlabel('Times Purchased', color='#f8f8f8', fontsize=10)
-    ax.set_title('Most Bought Items', color='#f8f8f8', fontsize=11, fontweight='bold')
+    ax.set_title('Most Bought Items (not including wards)', color='#f8f8f8', fontsize=11, fontweight='bold')
     ax.tick_params(colors='#d0d0d0', labelsize=8)
     ax.grid(True, alpha=0.2, color='#ffffff', axis='x')
 
@@ -725,7 +727,6 @@ def create_match_card(row):
 root = tk.Tk()
 root.title("Sabre Tracker")
 root.geometry("900x600")
-icon_image = tk.PhotoImage(file="src/icon.png")
 try:
     icon_image = tk.PhotoImage(file=resource_path("src/icon.png"))
     root.iconphoto(False, icon_image)

@@ -47,6 +47,13 @@ def get_puuid(summonerId=None, gameName=None, tagLine=None, api_key=None):
     return data["puuid"]
 
 def get_match_history(puuid=None,start=0, count=20):
+    """
+    Gets all the previous matches from this user, starting at the most recent till the count
+    :param puuid: the user we are looking at
+    :param start: the starting match (always 0)
+    :param count: the match we are stopping on
+    :return: The matchid json from the riot API
+    """
     root_url = f'https://americas.api.riotgames.com/'
     endpoint = f'lol/match/v5/matches/by-puuid/{puuid}/ids'
     query_params = f'?start={start}&count={count}'
@@ -224,7 +231,7 @@ def process_match_json(match_json, puuid):
 def make_it_pretty(df):
     """
     This is the way we are making the character names instead of the id numbers.
-    It takes in the dataframe, finds the names and ids from thee character json file (community dragon)
+    It takes in the dataframe, finds the names and ids from the character json file (community dragon)
     and puts them into the dataframe
     :param df: the user dataframe
     :return: an updated user dataframe that will have champion names instead of ids
