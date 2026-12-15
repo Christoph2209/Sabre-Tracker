@@ -1,0 +1,37 @@
+[
+  {
+    "id": 3,
+    "name": "Vindicta",
+    "images": {
+      "icon_image_small": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/hornet_sm.png"
+    }
+  },
+  {
+    "id": 6,
+    "name": "Abrams",
+    "images": {
+      "icon_image_small": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/bull_sm.png"
+    }
+  },
+  {
+    "id": 31,
+    "name": "Lash",
+    "images": {
+      "icon_image_small": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/lash_sm.png"
+    }
+  },
+  {
+    "id": 77,
+    "name": "Apollo",
+    "images": {
+      "icon_image_small": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/fencer_sm.png"
+    }
+  },
+  {
+    "id": 79,
+    "name": "Rem",
+    "images": {
+      "icon_image_small": "https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/familiar_sm.png"
+    }
+  }
+]

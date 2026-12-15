@@ -1,0 +1,32 @@
+[project]
+name = "sabre-tracker"
+version = "0.1.0"
+description = "Desktop stat tracker for League of Legends, Deadlock and Dota 2"
+readme = "README.md"
+requires-python = ">=3.13"
+
+[tool.black]
+line-length = 100
+target-version = ["py313"]
+# The old scripts are left as they are until U3 retires them.
+extend-exclude = '''
+^/src/(TrackerUI|LeagueTracker|ValorantTracker)\.py$
+'''
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+# The old scripts are left as they are until U3 retires them.
+extend-exclude = [
+    "src/TrackerUI.py",
+    "src/LeagueTracker.py",
+    "src/ValorantTracker.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -8,7 +8,11 @@ import pandas as pd
 import requests
 from dotenv import load_dotenv
 import os
+import json
+import time
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
 
 load_dotenv()
 
@@ -17,7 +21,37 @@ character = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data
 items = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/items.json'
 
 _item_data_cache = None  # cache globally so we only fetch once
+_item_icon_cache = None  # item_id -> icon URL, built once from the item data
 _character_data_cache = None  # cache character data
+_cache_lock = threading.Lock()
+
+# One shared session reuses connections instead of opening a new one per request
+session = requests.Session()
+
+# Matches never change once played, so they are saved on this computer and never downloaded twice
+MATCH_CACHE_DIR = os.path.join(
+    os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'SabreTracker', 'matches'
+)
+
+MAX_RETRIES = 3
+
+
+def _riot_get(url, key=None):
+    """
+    GET a Riot API URL with the key sent as a header (so it never shows up in URLs or logs).
+    Waits and retries when Riot answers 429 (rate limited).
+    :return: the requests Response
+    """
+    headers = {'X-Riot-Token': key or api_key or ''}
+    for attempt in range(MAX_RETRIES + 1):
+        response = session.get(url, headers=headers, timeout=10)
+        if response.status_code != 429 or attempt == MAX_RETRIES:
+            return response
+        wait = float(response.headers.get('Retry-After', 2 ** attempt))
+        print(f"Rate limited by Riot, waiting {wait:.0f}s...")
+        time.sleep(wait)
+    return response
+
 
 def get_puuid(summonerId=None, gameName=None, tagLine=None, api_key=None):
     """
@@ -28,11 +62,11 @@ def get_puuid(summonerId=None, gameName=None, tagLine=None, api_key=None):
     :return: the puuid
     """
     if summonerId is not None:
-        link = f"https://americas.api.riotgames.com/lol/summoner/v4/summoners/{summonerId}?api_key={api_key}"
+        link = f"https://americas.api.riotgames.com/lol/summoner/v4/summoners/{quote(summonerId)}"
     else:
-        link = f"https://americas.api.riotgames.com/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}?api_key={api_key}"
+        link = f"https://americas.api.riotgames.com/riot/account/v1/accounts/by-riot-id/{quote(gameName)}/{quote(tagLine)}"
 
-    response = requests.get(link)
+    response = _riot_get(link, api_key)
 
     # If response isn't 200 OK, handle gracefully
     if response.status_code != 200:
@@ -57,16 +91,46 @@ def get_match_history(puuid=None,start=0, count=20):
     root_url = f'https://americas.api.riotgames.com/'
     endpoint = f'lol/match/v5/matches/by-puuid/{puuid}/ids'
     query_params = f'?start={start}&count={count}'
-    response = requests.get(root_url + endpoint + query_params +"&api_key=" + api_key, timeout=10)
+    response = _riot_get(root_url + endpoint + query_params)
 
+    if response.status_code != 200:
+        raise RuntimeError(f"Riot API error {response.status_code} getting match history: {response.text}")
     return response.json()
+
+def _match_cache_path(matchId):
+    safe_id = "".join(c for c in str(matchId) if c.isalnum() or c in "_-")
+    return os.path.join(MATCH_CACHE_DIR, f"{safe_id}.json")
 
 def get_match_data_from_id(matchId = None):
+    """
+    Gets one match's data, from the cache on disk if it was downloaded before.
+    """
+    path = _match_cache_path(matchId)
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        pass
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"Ignoring unreadable cached match {matchId}: {e}")
+
     root_url = f'https://americas.api.riotgames.com/'
     endpoint = f'lol/match/v5/matches/{matchId}'
-    response = requests.get(root_url+endpoint+'?api_key=' +api_key, timeout=10)
+    response = _riot_get(root_url + endpoint)
 
-    return response.json()
+    if response.status_code != 200:
+        raise RuntimeError(f"Riot API error {response.status_code} getting match {matchId}: {response.text}")
+
+    data = response.json()
+    try:
+        os.makedirs(MATCH_CACHE_DIR, exist_ok=True)
+        tmp_path = path + '.tmp'
+        with open(tmp_path, 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+        os.replace(tmp_path, path)
+    except OSError as e:
+        print(f"Could not save match {matchId} to cache: {e}")
+    return data
 
 def process_match_json(match_json, puuid):
     metadata= match_json['metadata']
@@ -211,6 +275,7 @@ def process_match_json(match_json, puuid):
         'wards_killed': [wards_killed],
         'vision_score': [vision_score],
         'queue': [game_queue],
+        'queue_id': [info.get('queueId')],
         'defense': [defense],
         'offense':[offense],
         'flex':[flex],
@@ -239,37 +304,52 @@ def make_it_pretty(df):
     global _character_data_cache
 
     # Cache character data
-    if _character_data_cache is None:
-        character_json = requests.get(character, timeout=10).json()
-        character_names = json_extract(character_json, 'name')
-        character_ids = json_extract(character_json, 'id')
-        _character_data_cache = dict(map(lambda i, j: (int(i), j), character_ids, character_names))
+    with _cache_lock:
+        if _character_data_cache is None:
+            response = session.get(character, timeout=10)
+            response.raise_for_status()
+            character_json = response.json()
+            character_names = json_extract(character_json, 'name')
+            character_ids = json_extract(character_json, 'id')
+            _character_data_cache = dict(map(lambda i, j: (int(i), j), character_ids, character_names))
 
     df['champion'] = df['champion'].replace(_character_data_cache)
 
     return df
 
 
-
-def get_images(data_frame):
+def get_item_data():
     """
-    Given a row or dict-like object containing item0..item6,
-    return a list of valid CommunityDragon item URLs using item_id.
-    Skips missing or zero items.
+    Returns the CommunityDragon item list, downloaded once and then kept in memory.
+    Returns an empty list if it can't be downloaded (it is retried on the next call).
     """
     global _item_data_cache
 
-    if _item_data_cache is None:
-        items_url = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/items.json"
-        try:
-            _item_data_cache = requests.get(items_url, timeout=10).json()
-        except Exception as e:
-            print(f"Error fetching item JSON: {e}")
-            return []
+    with _cache_lock:
+        if _item_data_cache is None:
+            try:
+                response = session.get(items, timeout=10)
+                response.raise_for_status()
+                _item_data_cache = response.json()
+            except (requests.RequestException, ValueError) as e:
+                print(f"Error fetching item JSON: {e}")
+                return []
+        return _item_data_cache
 
-    # Build item_id -> icon_path dict from the JSON
+
+def _get_item_icon_urls():
+    """Builds the item_id -> icon URL dict once, instead of once per match."""
+    global _item_icon_cache
+
+    if _item_icon_cache is not None:
+        return _item_icon_cache
+
+    item_data = get_item_data()
+    if not item_data:
+        return {}
+
     image_dict = {}
-    for item in _item_data_cache:
+    for item in item_data:
         try:
             item_id = int(item["id"])
             # The iconPath in the JSON looks like: "/lol-game-data/assets/ASSETS/Items/Icons2D/1001_healthpotion.png"
@@ -285,27 +365,49 @@ def get_images(data_frame):
         except (ValueError, KeyError, TypeError):
             continue
 
-    # Extract valid item IDs from row
-    image_paths = []
+    _item_icon_cache = image_dict
+    return image_dict
+
+
+def get_item_icons(data_frame):
+    """
+    Given a row or dict-like object containing item0..item6,
+    return a list of (item_id, icon URL) pairs. Skips missing or zero items.
+    """
+    image_dict = _get_item_icon_urls()
+
+    icons = []
     for i in range(7):
         try:
             item_val = data_frame.get(f"item{i}") if isinstance(data_frame, dict) else data_frame[f"item{i}"]
             item_id = int(item_val)
             if item_id != 0 and item_id in image_dict:
-                image_paths.append(image_dict[item_id])
+                icons.append((item_id, image_dict[item_id]))
         except (ValueError, TypeError, KeyError):
             continue
 
-    return image_paths
+    return icons
+
+
+def get_images(data_frame):
+    """
+    Given a row or dict-like object containing item0..item6,
+    return a list of valid CommunityDragon item URLs using item_id.
+    Skips missing or zero items.
+    """
+    return [url for _, url in get_item_icons(data_frame)]
 
 def get_player_stats(puuid, match_count=1):
     match_ids = get_match_history(puuid, start=0, count=match_count)
+    if not match_ids:
+        return pd.DataFrame()
 
-    with ThreadPoolExecutor(max_workers=20) as executor:
-        futures = [executor.submit(get_match_data_from_id, mid) for mid in match_ids]
-        match_data = [f.result() for f in futures]
+    # Riot's personal keys allow about 20 requests a second; 429s are retried in _riot_get
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        match_data = list(executor.map(get_match_data_from_id, match_ids))
 
     df = pd.concat([process_match_json(game, puuid) for game in match_data], ignore_index=True)
+    df['champion_id'] = df['champion']  # keep the numeric id (for icons) before it becomes a name
     df = make_it_pretty(df)
     return df
 

@@ -1,0 +1,33 @@
+{
+  "stage": "code-generation",
+  "unit": "u1-deadlock-skeleton",
+  "version": 1,
+  "writes": [
+    { "path": "pyproject.toml" },
+    { "path": "requirements-dev.txt" },
+    { "path": ".github/workflows/checks.yml" },
+    { "path": "src/sabre_tracker/__init__.py" },
+    { "path": "src/sabre_tracker/__main__.py" },
+    { "path": "src/sabre_tracker/app.py" },
+    { "path": "src/sabre_tracker/settings.py" },
+    { "path": "src/sabre_tracker/http.py" },
+    { "path": "src/sabre_tracker/cache.py" },
+    { "path": "src/sabre_tracker/games/__init__.py" },
+    { "path": "src/sabre_tracker/games/deadlock.py" },
+    { "path": "src/sabre_tracker/ui/__init__.py" },
+    { "path": "src/sabre_tracker/ui/format.py" },
+    { "path": "src/sabre_tracker/ui/theme.py" },
+    { "path": "src/sabre_tracker/ui/tabs/__init__.py" },
+    { "path": "src/sabre_tracker/ui/tabs/deadlock_tab.py" },
+    { "path": "tests/__init__.py" },
+    { "path": "tests/conftest.py" },
+    { "path": "tests/u1/__init__.py" },
+    { "path": "tests/u1/test_settings.py" },
+    { "path": "tests/u1/test_http.py" },
+    { "path": "tests/u1/test_cache.py" },
+    { "path": "tests/u1/test_deadlock.py" },
+    { "path": "tests/u1/test_format.py" },
+    { "path": "tests/fixtures/deadlock_match_history.json" },
+    { "path": "tests/fixtures/deadlock_heroes.json" }
+  ]
+}
