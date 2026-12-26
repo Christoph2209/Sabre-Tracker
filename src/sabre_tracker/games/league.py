@@ -16,12 +16,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
-import pandas as pd
-
-from sabre_tracker import http, settings
+from sabre_tracker import http, libraries, settings
 from sabre_tracker.cache import MatchCache
+from sabre_tracker.games.lobby import LobbyPlayer, make_lobby, team_lead, whole_number
 from sabre_tracker.http import ApiError, ServiceDelayed, ServiceError, ServiceUnavailable
-from sabre_tracker.settings import RIOT_KEY_NAME, MissingApiKey
+from sabre_tracker.settings import RIOT_KEY_NAME, MissingApiKey, clean_name
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +72,9 @@ QUEUE_NAMES = {
     900: "ARURF",
     0: "Custom",
 }
+TEAM_NAMES = {100: "Blue team", 200: "Red team"}
+# Only Arena puts players in small groups; elsewhere this field is missing or zero.
+ARENA_TEAM_FIELD = "playerSubteamId"
 # Wards and trinkets are left out of the "most bought" chart.
 IGNORED_ITEMS = {2055, 3340, 3363, 3364}
 TOP_ITEMS = 12
@@ -321,7 +323,146 @@ def to_frame(matches, puuid, champions):
         rows.append(row)
     # Newest first; rows with no end time keep their order at the end.
     rows.sort(key=lambda r: (r["game_end"] is None, -(r["game_end"] or 0)))
-    return pd.DataFrame(rows, columns=COLUMNS)
+    return libraries.pandas().DataFrame(rows, columns=COLUMNS)
+
+
+# -------------------------------
+# One game's lobby
+# -------------------------------
+def _gold_readings(timeline):
+    """The gold in a timeline reply as ``[[seconds, {participant ID: gold}], ...]``.
+
+    Raises ``ApiError`` when the reply is not a timeline.
+    """
+    info = timeline.get("info") if isinstance(timeline, dict) else None
+    frames = info.get("frames") if isinstance(info, dict) else None
+    readings = []
+    for frame in frames if isinstance(frames, list) else []:
+        moment = whole_number(frame.get("timestamp")) if isinstance(frame, dict) else None
+        players = frame.get("participantFrames") if moment is not None else None
+        if not isinstance(players, dict):
+            continue
+        gold = {
+            number: whole_number(entry.get("totalGold"))
+            for number, entry in players.items()
+            if isinstance(entry, dict)
+        }
+        readings.append([moment // 1000, gold])
+    if not readings:
+        raise ApiError("Riot sent no gold over time for this game.")
+    return readings
+
+
+def _saved_gold(saved):
+    """The saved gold readings, or ``None`` when missing or the wrong shape."""
+    readings = saved.get("gold") if isinstance(saved, dict) else None
+    if not isinstance(readings, list) or not readings:
+        return None
+    good = all(
+        isinstance(r, list) and len(r) == 2 and isinstance(r[0], int) and isinstance(r[1], dict)
+        for r in readings
+    )
+    return readings if good else None
+
+
+def fetch_gold(match_id, cache=None, get_json=http.get_json):
+    """Return a game's gold over time (see ``_gold_readings``), asking Riot once per game.
+
+    Only the gold is saved: a whole timeline is over a megabyte. Raises ``MissingApiKey`` or
+    an ``ApiError`` subclass.
+    """
+    cache = cache or MatchCache("league", "timelines")
+    readings = _saved_gold(cache.get(match_id))
+    if readings is not None:
+        return readings
+    key = settings.require_api_key(RIOT_KEY_NAME)
+    url = f"{RIOT_BASE}/lol/match/v5/matches/{quote(match_id, safe='')}/timeline"
+    readings = _gold_readings(_riot_get(url, key, get_json))
+    try:
+        cache.put(match_id, {"gold": readings})
+    except OSError as e:
+        log.warning("Could not save the timeline of League match %s: %s", match_id, e)
+    return readings
+
+
+def _lobby_team(participant):
+    """The number of a participant's team, and its name."""
+    group = whole_number(participant.get(ARENA_TEAM_FIELD))
+    if group:
+        return group, f"Team {group}"
+    team = whole_number(participant.get("teamId")) or 0
+    return team, TEAM_NAMES.get(team, "Players")
+
+
+def parse_lobby(match_json, puuid, champions, readings=(), lead_missing=""):
+    """Turn a match-v5 reply into a ``Lobby``. Raises ``ApiError`` when it has no players.
+
+    ``readings`` is the gold over time from ``fetch_gold``, or empty with ``lead_missing``
+    saying why there is none.
+    """
+    listed = match_json["info"].get("participants") if _is_match(match_json) else None
+    entries = [p for p in listed if isinstance(p, dict)] if isinstance(listed, list) else []
+    if not entries:
+        raise ApiError("Riot sent no players for this game.")
+    you = _find_player(match_json, puuid)
+    players, teams, numbers = [], {}, {}
+    for position, entry in enumerate(entries, start=1):
+        team, team_name = _lobby_team(entry)
+        champion_id = whole_number(entry.get("championId"))
+        won = entry.get("win")
+        teams[team] = (team_name, won if isinstance(won, bool) else None)
+        numbers[str(entry.get("participantId") or position)] = team
+        players.append(
+            LobbyPlayer(
+                team=team,
+                character=champion_name(champion_id, champions),
+                # Before Riot IDs, players had one summoner name.
+                name=clean_name(entry.get("riotIdGameName") or entry.get("summonerName")),
+                is_you=entry is you,
+                kills=whole_number(entry.get("kills")),
+                deaths=whole_number(entry.get("deaths")),
+                assists=whole_number(entry.get("assists")),
+                damage=whole_number(entry.get("totalDamageDealtToChampions")),
+                wealth=whole_number(entry.get("goldEarned")),
+                icon_url=champion_icon_url(champion_id),
+            )
+        )
+    lead = []
+    if len(teams) == 2:
+        first = next((p.team for p in players if p.is_you), min(teams))
+        series = []
+        for number, team in numbers.items():
+            gold = [(seconds, whole_number(values.get(number))) for seconds, values in readings]
+            series.append((team, [reading for reading in gold if reading[1] is not None]))
+        lead = team_lead(series, first)
+    else:
+        lead_missing = "A team lead needs exactly two teams, and this game mode has others."
+    if not lead and not lead_missing:
+        lead_missing = "Riot sent no gold over time for this game."
+    notes = ("Riot's match data has no ranked medals.",)
+    return make_lobby(players, teams, "Gold", lead, lead_missing, notes)
+
+
+def fetch_lobby(match_id, puuid, champions, cache=None, timelines=None, get_json=http.get_json):
+    """Return everyone in one game as a ``Lobby``, from the match saved on disk.
+
+    A match that was not saved is fetched. The gold over time is one more call the first
+    time a game is opened; when it fails, the rest is still returned and says why. Raises
+    ``MissingApiKey`` or an ``ApiError`` subclass when the match itself cannot be read.
+    """
+    cache = cache or MatchCache("league")
+    match_json = cache.get(match_id)
+    if not _is_match(match_json):
+        key = settings.require_api_key(RIOT_KEY_NAME)
+        match_json = fetch_match(match_id, key, cache, get_json)
+    if len(parse_lobby(match_json, puuid, champions).teams) != 2:
+        return parse_lobby(match_json, puuid, champions)  # no lead, so no call for one
+    try:
+        readings, missing = fetch_gold(match_id, timelines, get_json), ""
+    except (ApiError, MissingApiKey) as e:
+        log.warning("No gold over time for League match %s: %s", match_id, e.message)
+        readings, missing = (), f"The gold over time could not be loaded. {e.message}"
+    return parse_lobby(match_json, puuid, champions, readings, missing)
 
 
 # -------------------------------
@@ -410,7 +551,19 @@ def load_player(
     get_json=http.get_json,
     champions=None,
 ):
-    """Load a player's newest ``count`` games as a LeagueMatch table.
+    """Load a player's newest ``count`` games as a LeagueMatch table (see ``load_games``)."""
+    return load_games(game_name, tag_line, count, cache, get_json, champions)[1]
+
+
+def load_games(
+    game_name,
+    tag_line,
+    count,
+    cache=None,
+    get_json=http.get_json,
+    champions=None,
+):
+    """Return ``(PUUID, LeagueMatch table)`` for a player's newest ``count`` games.
 
     The Riot key is checked first, so a missing key raises ``MissingApiKey`` before any
     call. Raises ``ValueError`` for bad input, ``PlayerNotFound``, ``NoGamesFound`` or an
@@ -435,7 +588,7 @@ def load_player(
     frame = to_frame(matches, puuid, champions)
     if frame.empty:
         raise NoGamesFound()
-    return frame
+    return puuid, frame
 
 
 def describe_error(error):
@@ -486,7 +639,7 @@ def _mean(frame, column):
     if not len(frame):
         return 0.0
     value = frame[column].mean(skipna=True)
-    return 0.0 if pd.isna(value) else float(value)
+    return 0.0 if libraries.pandas().isna(value) else float(value)
 
 
 def summary(frame):

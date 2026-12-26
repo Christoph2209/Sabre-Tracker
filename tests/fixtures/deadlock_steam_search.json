@@ -1,0 +1,35 @@
+[
+  {
+    "account_id": 100200301,
+    "personaname": "Quiet Fox",
+    "avatar": "https://pictures.example/a1.jpg",
+    "avatarmedium": "https://pictures.example/a1_medium.jpg",
+    "avatarfull": "https://pictures.example/a1_full.jpg",
+    "countrycode": "NL",
+    "last_updated": "2026-12-20T10:00:00Z",
+    "matches_played_last_30d": 42,
+    "friends": [900100200, 900100201]
+  },
+  {
+    "account_id": 100200302,
+    "personaname": "Quiet Fox",
+    "avatar": "https://pictures.example/a2.jpg",
+    "avatarmedium": "https://pictures.example/a2_medium.jpg",
+    "avatarfull": "https://pictures.example/a2_full.jpg",
+    "countrycode": null,
+    "last_updated": "2026-12-01T10:00:00Z",
+    "matches_played_last_30d": 1,
+    "friends": []
+  },
+  {
+    "account_id": 100200303,
+    "personaname": "quiet fox jr.",
+    "avatar": "https://pictures.example/a3.jpg",
+    "avatarmedium": "https://pictures.example/a3_medium.jpg",
+    "avatarfull": "https://pictures.example/a3_full.jpg",
+    "countrycode": null,
+    "last_updated": "2026-11-11T10:00:00Z",
+    "matches_played_last_30d": 0,
+    "friends": []
+  }
+]

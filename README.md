@@ -44,9 +44,21 @@ python -m sabre_tracker
 - Deadlock and Dota 2 need no key.
 - Never commit or share your `.env` file. It is listed in `.gitignore` and is never bundled into the `.exe`.
 
-## Steam ID (Deadlock and Dota 2)
+## Finding a player (Deadlock and Dota 2)
 
-Type your Steam friend code or your 17-digit Steam ID. For Dota 2, turn on **Expose Public Match Data** in the Dota 2
+Type a Steam name and press Search, then pick the right player from the list (click a row, or use the arrow keys and
+Enter). You can also type a Steam friend code or a 17-digit Steam ID, which loads that player straight away. Text made
+only of digits counts as an ID, so someone whose Steam name is all digits has to be found by friend code.
+
+The app remembers the last player whose games loaded, in a settings file on your PC, and fills them in next time.
+
+A typed name goes only to the data service of the tab you are on, and only when you press Search:
+[deadlock-api.com](https://deadlock-api.com) for Deadlock, [OpenDota](https://www.opendota.com) for Dota 2. Each knows
+only some Steam players, so if a name isn't found, use the friend code.
+
+Click a game (or press Enter on it) to open its own window with everyone in it: scores, places and graphs.
+
+For Dota 2, turn on **Expose Public Match Data** in the Dota 2
 game settings, or your matches will not show up.
 
 ## Build

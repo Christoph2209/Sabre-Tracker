@@ -1,0 +1,26 @@
+250 INFO: PyInstaller: 6.16.0, contrib hooks: 2025.9
+250 INFO: Python: 3.13.14
+269 INFO: Platform: Windows-10-10.0.19045-SP0
+269 INFO: Python environment: C:\Users\chris\Documents\Sabre-Tracker\.venv
+277 INFO: Module search paths (PYTHONPATH):
+['C:\\Users\\chris\\Documents\\Sabre-Tracker\\src',
+ 'C:\\Program '
+ 'Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\python313.zip',
+ 'C:\\Program '
+ 'Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\DLLs',
+ 'C:\\Program '
+ 'Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib',
+ 'C:\\Program '
+ 'Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0',
+ 'C:\\Users\\chris\\Documents\\Sabre-Tracker\\.venv',
+ 'C:\\Users\\chris\\Documents\\Sabre-Tracker\\.venv\\Lib\\site-packages',
+ 'C:\\Users\\chris\\Documents\\Sabre-Tracker\\.venv\\Lib\\site-packages\\setuptools\\_vendor',
+ 'C:\\Users\\chris\\Documents\\Sabre-Tracker\\src',
+ 'C:\\Users\\chris\\Documents\\Sabre-Tracker\\src']
+737 INFO: Appending 'datas' from .spec
+737 INFO: checking Analysis
+1049 INFO: checking PYZ
+1188 INFO: checking PKG
+1315 INFO: Bootloader C:\Users\chris\Documents\Sabre-Tracker\.venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+1315 INFO: checking EXE
+1337 INFO: Build complete! The results are available in: C:\Users\chris\Documents\Sabre-Tracker\src\dist

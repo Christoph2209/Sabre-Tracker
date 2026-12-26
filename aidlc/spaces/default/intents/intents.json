@@ -6,5 +6,13 @@
     "scope": "bugfix",
     "status": "complete",
     "request": "3d16b1e4"
+  },
+  {
+    "uuid": "01a2b3de-e999-7a90-af2b-ebe4f2dd9d41",
+    "slug": "steam-name-ui",
+    "dirName": "261226-steam-name-ui",
+    "scope": "express",
+    "status": "complete",
+    "request": "fa2d6ab5"
   }
 ]

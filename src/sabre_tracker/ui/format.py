@@ -36,6 +36,40 @@ def time_ago(timestamp, now=None):
     return f"{days}d ago" if days < 30 else f"{days // 30}mo ago"
 
 
+def current_streak(results):
+    """Return ``(won, length)`` for the run of equal results at the start of ``results``.
+
+    ``results`` goes from newest to oldest and holds true, false, or an empty value
+    (``None`` or NaN) for a game with no result, which is skipped. With no results at all
+    the answer is ``(None, 0)``.
+    """
+    won, length = None, 0
+    for result in results:
+        if result is None or result != result:  # NaN is the only value unequal to itself
+            continue
+        if won is None:
+            won = bool(result)
+        if bool(result) != won:
+            break
+        length += 1
+    return won, length
+
+
+def streak_text(won, length):
+    """Say a streak in words: ``3 wins in a row``, or ``Lost the last game`` for one game."""
+    if won is None or length < 1:
+        return "No results yet"
+    if length == 1:
+        return "Won the last game" if won else "Lost the last game"
+    return f"{length} {'wins' if won else 'losses'} in a row"
+
+
+def count_up_values(final, steps):
+    """The ``steps`` values a tile counts through: fast, then slower, ending on ``final``."""
+    values = [final * (1 - (1 - step / steps) ** 3) for step in range(1, steps)]
+    return [*values, final]
+
+
 def kda_ratio(kills, deaths, assists):
     """Return (kills + assists) / deaths, counting zero deaths as one."""
     return (kills + assists) / max(deaths, 1)

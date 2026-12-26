@@ -24,15 +24,20 @@ def _safe_name(value):
 
 
 class MatchCache:
-    """Per-game match JSON cache on disk."""
+    """Per-game match JSON cache on disk.
 
-    def __init__(self, game):
+    ``kind`` names the folder, so other data about a match (its ``lobbies`` or
+    ``timelines``) is never mixed up with the match itself.
+    """
+
+    def __init__(self, game, kind="matches"):
         self.game = _safe_name(game)
+        self.kind = _safe_name(kind)
 
     @property
     def folder(self):
-        """The folder holding this game's cached matches (read at call time)."""
-        return app_data_dir() / self.game / "matches"
+        """The folder holding this game's cached files of this kind (read at call time)."""
+        return app_data_dir() / self.game / self.kind
 
     def _path(self, match_id):
         return self.folder / f"{_safe_name(match_id)}.json"

@@ -1,117 +1,149 @@
-# Architecture: Sabre Tracker
+# Architecture
 
 ## Architecture Analysis
 
 ### System Overview
 
-A two-module Python desktop application. `src/TrackerUI.py` is both the entry point and the whole presentation layer (tkinter + embedded matplotlib). `src/LeagueTracker.py` is the League of Legends data layer: it calls the Riot API and CommunityDragon over one shared `requests.Session`, caches matches on disk, and turns each match into a one-row pandas DataFrame. `src/ValorantTracker.py` is a standalone prototype imported by nothing. PyInstaller `.spec` files package the UI as a Windows executable.
+A single-process tkinter desktop app. One window holds a notebook with one tab per game. Each tab asks a data module for a table of matches and draws it. State is kept in memory and in small JSON files in the user's app data folder.
 
 ### Architectural Style
 
-**Monolithic desktop client, two-layer (UI over data module), script-style.** Evidence:
-- No package structure: `src/` holds flat scripts with no `__init__.py`; `TrackerUI.py` imports `LeagueTracker` by bare module name.
-- The UI is built at module import time (`root = tk.Tk()` at line 709 through `root.mainloop()` at line 856) with every widget held in a module global.
-- Concurrency is thread-based: the UI starts a daemon thread per search and hands results back to the Tk main loop with `root.after(0, ...)`; the data module fans match downloads out over a `ThreadPoolExecutor(max_workers=10)`; image prefetch uses a 16-worker pool.
-- Persistence is a file cache only (one JSON file per match id under `%LOCALAPPDATA%/SabreTracker/matches`), plus in-memory dict caches.
+A layered monolith, packaged as one `.exe`:
+
+1. **Entry**: `app.py` builds the window.
+2. **UI**: `ui/tabs/*` draw; `ui/theme.py` and `ui/format.py` help them.
+3. **Game data**: `games/*` fetch, convert and calculate; no window code.
+4. **Shared services**: `http.py`, `settings.py`, `cache.py`.
+
+Imports go downwards, with no cycles. One exception to a clean split: `ui/theme.py` calls `http.get_bytes` to download icons.
 
 ### Component Relationships
 
 ```mermaid
-flowchart LR
-    User([Player]) --> UI[TrackerUI.py<br/>tkinter window, charts, tiles, cards]
-    UI -->|get_puuid, get_player_stats,<br/>get_item_icons, get_item_data, session| LT[LeagueTracker.py<br/>Riot + CommunityDragon client,<br/>match processing]
-    UI -->|icon images via shared session| CD[(CommunityDragon CDN)]
-    LT -->|X-Riot-Token header| RIOT[(Riot API<br/>americas.api.riotgames.com)]
-    LT -->|champion-summary.json, items.json| CD
-    LT <-->|read/write match JSON| CACHE[(Disk cache<br/>LOCALAPPDATA/SabreTracker/matches)]
-    ENV[(src/.env<br/>riot_api_key)] -.->|load_dotenv| LT
-    ENV -.->|load_dotenv| UI
-    VT[ValorantTracker.py<br/>prototype, unwired] -->|api_key query param| RIOT
-    SPEC[PyInstaller .spec files] -.->|package| UI
+flowchart TD
+    App[App] --> LT[LeagueTab]
+    App --> DLT[DeadlockTab]
+    App --> DT[DotaTab]
+    LT --> LD[LeagueData]
+    DLT --> DLD[DeadlockData]
+    DT --> DD[DotaData]
+    LT --> TH[Theme]
+    DLT --> TH
+    DT --> TH
+    DLT --> SET[Settings]
+    DT --> SET
+    LD --> SET
+    LD --> HTTP[ApiClient]
+    DLD --> HTTP
+    DD --> HTTP
+    TH --> HTTP
+    LD --> MC[MatchCache]
+    DLD --> MC
+    DD --> MC
+    MC --> SET
+    HTTP --> WEB[Game web services]
+    MC --> DISK[App data folder]
+    SET --> DISK
 ```
 
-Text fallback: the player uses `TrackerUI.py`. `TrackerUI.py` calls `LeagueTracker.py` (puuid lookup, stats, item icons, item data, shared session) and downloads icon images from CommunityDragon. `LeagueTracker.py` calls the Riot API with the key in the `X-Riot-Token` header, fetches champion and item JSON from CommunityDragon, and reads/writes match JSON in the disk cache. Both modules load `riot_api_key` from `src/.env`. `ValorantTracker.py` calls the Riot API on its own and is used by nothing. The `.spec` files package `TrackerUI.py`.
+Text fallback: App builds the three tabs. Each tab uses its own data module and Theme. The two Steam tabs use Settings for the Steam ID, and LeagueData uses Settings for the Riot key. All three data modules and Theme use ApiClient for the web. The data modules use MatchCache, which uses Settings for the folder path and safe file writes. Format is left out of the diagram; all three tabs use it.
 
 ### Data Flow
 
-1. The user types Riot ID, tagline and game count and presses Search (`fetch_data`).
-2. A background thread checks the in-memory `player_cache` (key `name#tag_count`); on a miss it resolves the puuid, gets the last N match ids, downloads each match (disk cache first), and builds a DataFrame with one row per match (`process_match_json`), keeping `champion_id` and mapping `champion` to a name (`make_it_pretty`).
-3. The same thread prefetches all item and champion icons and the item-name map so the main thread never blocks.
-4. `root.after(0, display_results)` hands the DataFrame to the main thread, which builds the five summary tiles, one card per match, and (50 ms later) the four charts.
+1. Text in the search bar is checked on the main thread.
+2. A worker thread loads raw JSON from the web or disk, turns it into a pandas DataFrame with one row per match, and downloads icons as Pillow images.
+3. The worker hands one `_Loaded` object to the main thread with `after(0, ...)`.
+4. The main thread makes Tk images, draws tiles and cards, then draws charts 50 ms later.
+
+### Files on disk
+
+Base folder: `%LOCALAPPDATA%\SabreTracker`, or `SABRE_TRACKER_HOME` when set (tests use this).
+
+| File | Content | Written by |
+|---|---|---|
+| `settings.json` | `{"steam_account_id": <int>}` | Settings |
+| `<game>/matches/<match_id>.json` | Raw match details (League, Deadlock) | MatchCache |
+| `<game>/players/<account_id>.json` | Last raw game list with `saved_at` (Deadlock, Dota 2) | MatchCache |
+| `.env` beside the `.exe`, or in `src/` | Riot API key | The user; the app only reads it |
 
 ### Key Design Decisions
 
-- **Key in a header, not the URL** (`_riot_get`): keeps the Riot key out of logs; the Valorant prototype predates this and still uses the query string.
-- **Disk cache for immutable matches**: repeat lookups only re-fetch the match-id list.
-- **Prefetch off the main thread**: `pil_image_cache` (PIL, thread-safe use) is filled in the background and converted to `ImageTk.PhotoImage` on the main thread (`image_cache`), because Tk objects must stay on the main thread.
-- **DataFrame as the UI contract**: every UI builder reads columns by name (`win`, `kills`, `deaths`, `assists`, `minions`, `total_damage_dealt`, `champion`, `champion_id`, `item0..item6`, `game_duration`, `game_end`, `role`, `queue_id`). This is the implicit interface a new game module must satisfy if it reuses these builders.
-- **One theme, defined as constants** (`PAGE`, `SURFACE`, `RAISED`, `INK`, `ACCENT`, `GOOD`, `BAD`, `FONT`, ...) at the top of `TrackerUI.py`.
+| Decision | Effect |
+|---|---|
+| Network only on worker threads; Tk only on the main thread | The window stays responsive. A new lookup step belongs in the worker |
+| Data functions take `get_json=` | Tests pass a fake, with no network |
+| Errors are typed, and each game's `describe_error` turns them into a message and a next step | A new error type needs a branch there |
+| Everything after the search box uses `account_id` | A name lookup can sit in front without changing loading, cache or statistics |
+| Tabs share no state | One tab's search never disturbs another, but a Steam ID changed in one Steam tab does not appear in the other until a restart |
+| Nothing Tk-related runs at import | CI can import the app without a display |
 
 ### Improvement Opportunities
 
-- Move window construction into a function or class so the module can be imported headless (tests, CI) and so several game views can exist side by side.
-- Separate generic UI building blocks (theme, `stat_tile`, `win_loss_bar`, `create_trend_chart`, `ToolTip`, image helpers) from League-specific builders and constants.
-- Introduce a top-level per-game `ttk.Notebook` (one tab per game), each tab owning its own search bar, summary, card list and chart notebook.
-- Give each game its own cache subfolder so match ids from different games cannot collide.
-- Stop bundling `.env` into the executable.
+- A shared base tab, or shared widgets in Theme, would let one change reach all three tabs (see `code-quality-assessment.md`).
+- Card, tile and button drawing has no shared home, which makes a new look cost three edits.
 
 ## Interaction Diagrams
 
-### Stats lookup (League of Legends)
+### Steam tab search (Deadlock; Dota 2 is the same without items)
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant UI as TrackerUI (main thread)
-    participant W as fetch_thread (daemon)
-    participant LT as LeagueTracker
-    participant Disk as Match cache (disk)
-    participant Riot as Riot API (americas)
-    participant CD as CommunityDragon
-
-    User->>UI: Enter Riot ID, tag, game count, press Search
-    UI->>UI: validate inputs, set_loading(True)
-    UI->>W: start thread
-    alt player_cache hit
-        W->>W: reuse cached DataFrame
-    else miss
-        W->>LT: get_puuid(gameName, tagLine)
-        LT->>Riot: GET riot/account/v1/accounts/by-riot-id/{name}/{tag}
-        Riot-->>LT: puuid (or error -> None)
-        W->>LT: get_player_stats(puuid, match_count)
-        LT->>Riot: GET lol/match/v5/matches/by-puuid/{puuid}/ids
-        Riot-->>LT: match ids
-        par up to 10 workers
-            LT->>Disk: read {matchId}.json
-            alt not cached
-                LT->>Riot: GET lol/match/v5/matches/{matchId} (429 -> wait Retry-After, retry x3)
-                Riot-->>LT: match JSON
-                LT->>Disk: write {matchId}.json (tmp + replace)
-            end
+    participant Tab as DeadlockTab (main thread)
+    participant Set as Settings
+    participant Work as Worker thread
+    participant Data as DeadlockData
+    participant Net as ApiClient
+    participant Disk as MatchCache
+    User->>Tab: type ID, press Search
+    Tab->>Set: parse_steam_id(text)
+    alt not a valid ID
+        Set-->>Tab: SteamIdError
+        Tab-->>User: status line warning
+    else valid ID
+        Tab->>Set: save_steam_id when changed
+        Tab->>Work: start _load(account_id, count, warning)
+        Work->>Data: load_games
+        Data->>Net: match history
+        alt service down or delayed
+            Data->>Disk: load_player_games
+        else success
+            Data->>Disk: save_player_games
         end
-        LT->>LT: process_match_json per match, concat
-        LT->>CD: GET champion-summary.json (once)
-        LT-->>W: DataFrame (one row per match)
+        Work->>Data: fetch_heroes, fetch_items, load_items
+        Work->>Net: download icons in parallel
+        Work-->>Tab: after(0, _show_results or _show_error)
+        Tab-->>User: tiles, cards, then charts
     end
-    W->>LT: get_item_icons(row) per match
-    LT->>CD: GET items.json (once)
-    W->>CD: prefetch item and champion icons (16 workers)
-    W->>UI: root.after(0, display_results)
-    UI->>UI: build_summary, create_match_card x N
-    UI->>UI: after 50 ms: K/D, damage, CS, items charts
-    UI-->>User: tiles, cards, charts
 ```
 
-Text fallback: Search validates input and starts a daemon thread. The thread reuses a cached DataFrame or resolves the puuid via account-v1, lists match ids via match-v5, loads each match from the disk cache or downloads it (10 parallel workers, 429 retries) and caches it, converts each to a DataFrame row, and maps champion ids to names via CommunityDragon. It then prefetches item and champion icons and the item list, and posts `display_results` back to the main thread, which draws the tiles and cards and, 50 ms later, the four charts. Errors at any step are shown in a message box and the Search button is re-enabled.
+Text fallback: the tab turns the text into an account ID on the main thread and shows a warning if it cannot. Otherwise it saves the ID, disables the button and starts a worker. The worker loads games (saved ones if the service is down), names, items and icons, then hands back a result or an error to draw.
 
-### Startup
+### League search
 
 ```mermaid
-flowchart TD
-    A[python src/TrackerUI.py] --> B[import LeagueTracker: load_dotenv, create session]
-    B --> C[build Tk window and widgets at module level]
-    C --> D[preload_data thread: items.json + champion-summary.json]
-    C --> E[root.mainloop]
+sequenceDiagram
+    actor User
+    participant Tab as LeagueTab
+    participant Data as LeagueData
+    participant Riot as Riot API
+    participant Disk as MatchCache
+    User->>Tab: Riot ID and tag, press Search
+    Tab->>Data: load_player on a worker thread
+    Data->>Data: require_api_key
+    Data->>Riot: account by Riot ID
+    Riot-->>Data: puuid
+    Data->>Riot: match IDs
+    loop each match, up to 10 at once
+        Data->>Disk: get(match_id)
+        Data->>Riot: fetch when not cached
+    end
+    Data-->>Tab: DataFrame
+    Tab-->>User: tiles, cards, charts
 ```
 
-Text fallback: running `TrackerUI.py` imports `LeagueTracker` (loads `.env`, creates the shared session), builds the whole window at module level, starts a background preload of the item and champion data, then enters the Tk main loop.
+Text fallback: League already turns a name into an ID in the worker (`fetch_puuid`) before loading matches. It is the nearest existing pattern for a Steam name lookup, except that a Riot ID matches exactly one player.
+
+### Mode filter (Steam tabs)
+
+A ticked or unticked box calls `_render`, which filters the loaded table and redraws everything with no web call. `_render_token` cancels a chart drawing that is out of date.

@@ -1,46 +1,63 @@
-# Dependencies: Sabre Tracker
+# Dependencies
 
-## Internal Module Dependencies
+Package versions are in `technology-stack.md`; web endpoints are in `api-documentation.md`.
 
-Adjacency list (`module -> [what it imports or calls]`):
+## Internal dependencies
 
-- `src/TrackerUI.py` -> [`LeagueTracker` (`get_player_stats`, `get_puuid`, `get_item_icons`, `get_item_data`, `session`; lazy `make_it_pretty` inside `preload_data`)]
-- `src/LeagueTracker.py` -> [] (no internal imports)
-- `src/ValorantTracker.py` -> [] (no internal imports; imported by nothing)
-- PyInstaller specs -> [`src/TrackerUI.py`, `src/icon.png`, `src/favicon.ico`, `src/.env`]
+`module -> what it imports from the project`
 
-```mermaid
-flowchart LR
-    UI[TrackerUI.py] --> LT[LeagueTracker.py]
-    SPEC[PyInstaller specs] --> UI
-    VT[ValorantTracker.py]
+```text
+app                   -> ui.theme, ui.tabs.deadlock_tab, ui.tabs.dota_tab, ui.tabs.league_tab
+ui.tabs.deadlock_tab  -> http, cache, settings, games.deadlock, ui.theme, ui.format
+ui.tabs.dota_tab      -> http, cache, settings, games.dota, ui.theme, ui.format
+ui.tabs.league_tab    -> http, settings, games.league, ui.theme, ui.format
+ui.theme              -> http
+ui.format             -> (none)
+games.deadlock        -> http, cache
+games.dota            -> http, cache
+games.league          -> http, cache, settings
+cache                 -> settings
+http                  -> (none)
+settings              -> (none)
 ```
 
-Text fallback: TrackerUI imports LeagueTracker; the specs package TrackerUI; ValorantTracker stands alone. No circular imports.
+There are no circular imports. The game modules do not import each other.
 
-Shared runtime state crossing the boundary: `LeagueTracker.session` (one `requests.Session`, also used by the UI to download images) and `LeagueTracker._item_data_cache` (reached through `get_item_data`, reused by `TrackerUI.get_item_name`).
+## Third-party packages by module
 
-## External Package Dependencies (`requirements.txt`)
+| Package | Imported by |
+|---|---|
+| requests | `http` |
+| pandas | the three `games` modules |
+| pillow | `app`, `ui.theme` |
+| matplotlib | the three tabs |
+| python-dotenv | `src/ValorantTracker.py` only |
 
-| Package | Spec | Imported by | Status |
-|---|---|---|---|
-| `requests` | `~=2.32.5` | all modules | used |
-| `pandas` | `~=2.3.3` | `LeagueTracker`, `TrackerUI` (lazy), `ValorantTracker` | used (unused in Valorant) |
-| `matplotlib` | `~=3.10.7` | `TrackerUI` | used |
-| `pillow` | `~=12.0.0` | `TrackerUI` | used |
-| `python-dotenv` | `~=1.1.1` | all modules (`from dotenv import load_dotenv`) | used |
-| `dotenv` | `~=0.9.9` | none directly | redundant; a shim that installs python-dotenv |
-| `pygsheets` | `~=2.0.6` | none | unused |
+## External services
 
-Not declared but needed: `pyinstaller` (packaging only). Standard library: `tkinter`, `os`, `sys`, `json`, `time`, `threading`, `io`, `collections`, `concurrent.futures`, `urllib.parse`.
+| Service | If it fails |
+|---|---|
+| Deadlock API | Saved games are shown; without any, an error. Missing names show as `Hero <id>` or `Item <id>` |
+| OpenDota | The same, for Dota 2 |
+| Riot API | The search fails with a message; one failed match fails the whole search |
+| CommunityDragon | Champion and item names fall back to IDs |
+| Image hosts | A dark placeholder square is shown |
 
-Transitive notes: `pygsheets` pulls in the Google API client stack, the largest avoidable install cost for a CI job.
+The Deadlock and OpenDota services are run by third parties and need no key.
 
-## External Service Dependencies
+## Limits on adding images, fonts or packages
 
-| Dependency | Endpoint(s) | Failure impact |
-|---|---|---|
-| Riot API | `americas.api.riotgames.com` account-v1, match-v5 (summoner-v4 coded but unreachable on that host) | lookup fails with a message box; 429 retried 3 times |
-| CommunityDragon | champion-summary.json, items.json, icon PNGs | champion names: lookup fails (raises); items: degrade to empty list; icons: placeholder squares |
-| Local disk | `%LOCALAPPDATA%/SabreTracker/matches` (falls back to the home folder when `LOCALAPPDATA` is unset) | write failure printed, match still shown |
-| `src/.env` | key `riot_api_key` | missing key sends an empty `X-Riot-Token`; Riot rejects it, `get_puuid` prints the error and returns `None`, and the UI reports "Player not found" (a misleading message for a key problem) |
+Set by `tests/u5/test_build_setup.py`, the build spec and CI:
+
+| Rule | Source |
+|---|---|
+| Every third-party import in `sabre_tracker` must be in `requirements.txt`. If the import name differs from the package name, `IMPORT_TO_PACKAGE` in the test needs an entry | `test_every_third_party_import_is_listed` |
+| A bundled file must be added to `datas` in the spec, and code must look for it both in source and under `sys._MEIPASS`, as `_find_icon` in `app.py` does | Spec, `app.py:26` |
+| `datas` must be a plain literal list; a function call such as `collect_data_files(...)` breaks the test | `_keyword` uses `ast.literal_eval` |
+| `("icon.png", "src")` must stay in `datas` | `test_spec_bundles_icon_where_the_app_looks_for_it` |
+| No bundled source file name may contain `key` or end in `.env`; `monkey.png` would fail | `test_spec_bundles_no_key_file` |
+| There may be only one `.spec` file | `test_only_one_spec_is_left` |
+| Importing `sabre_tracker.app` must work on Linux without a display: no window, Tk image or Windows-only call at import time | `checks.yml`, last step |
+| The build is one `.exe`, so every added file or package makes it bigger | Spec |
+
+Colours, shapes drawn on a canvas, images drawn with Pillow and images downloaded at run time need none of these changes.

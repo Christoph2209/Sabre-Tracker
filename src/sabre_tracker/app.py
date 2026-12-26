@@ -9,14 +9,15 @@ import logging
 import sys
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk
 
 from PIL import Image, ImageTk
 
+from sabre_tracker import libraries
 from sabre_tracker.ui import theme
 from sabre_tracker.ui.tabs.deadlock_tab import DeadlockTab
 from sabre_tracker.ui.tabs.dota_tab import DotaTab
 from sabre_tracker.ui.tabs.league_tab import LeagueTab
+from sabre_tracker.ui.widgets import PillTabs
 
 log = logging.getLogger(__name__)
 
@@ -32,26 +33,55 @@ def _find_icon():
     return next((p for p in candidates if p.is_file()), None)
 
 
-def _build_header(root, icon_path):
-    """The brand line across the top of the window."""
-    header = tk.Frame(root, bg=theme.PAGE, padx=20, pady=12)
-    header.pack(fill="x")
-    if icon_path:
-        try:
-            logo_img = Image.open(icon_path).convert("RGBA").resize((28, 28))
-            logo = ImageTk.PhotoImage(logo_img)
-            label = tk.Label(header, image=logo, bg=theme.PAGE)
-            label.image = logo
+class _Window:
+    """The brand line with the game tabs, and the page of the selected game below it."""
+
+    GAMES = (
+        ("league", "League of Legends", LeagueTab),
+        ("deadlock", "Deadlock", DeadlockTab),
+        ("dota", "Dota 2", DotaTab),
+    )
+
+    def __init__(self, root, icon_path):
+        page = theme.LEAGUE.page
+        self._bar = tk.Frame(root, bg=page, padx=20, pady=9)
+        self._bar.pack(fill="x")
+        self._labels = []
+        if icon_path:
+            try:
+                picture = Image.open(icon_path).convert("RGBA").resize((30, 30))
+                self._logo = ImageTk.PhotoImage(picture)
+                self._labels.append(tk.Label(self._bar, image=self._logo, bg=page))
+            except OSError as e:
+                log.warning("Could not load the app icon: %s", e)
+        self._labels.append(
+            tk.Label(
+                self._bar, text=WINDOW_TITLE, bg=page, fg=theme.INK, font=(theme.FONT, 15, "bold")
+            )
+        )
+        for label in self._labels:
             label.pack(side="left", padx=(0, 10))
-        except OSError as e:
-            log.warning("Could not load the app icon: %s", e)
-    tk.Label(
-        header, text=WINDOW_TITLE, bg=theme.PAGE, fg=theme.INK, font=(theme.FONT, 15, "bold")
-    ).pack(side="left")
+        titles = [(key, title) for key, title, _ in self.GAMES]
+        self.tabs = PillTabs(self._bar, titles, self._show, theme.LEAGUE)
+        self.tabs.pack(side="left", padx=(18, 0))
+        # Each game gets its own frame, so a search on one tab never touches another.
+        self.pages = {key: make(root) for key, _, make in self.GAMES}
+        self.tabs.select("league")
+
+    def _show(self, key):
+        """Show a game's page and give the brand line its colours."""
+        for page in self.pages.values():
+            page.pack_forget()
+        selected = self.pages[key]
+        selected.pack(fill="both", expand=True)
+        background = selected.palette.page
+        for widget in (self._bar, *self._labels):
+            widget.config(bg=background)
+        self.tabs.set_palette(selected.palette, background)
 
 
 def build_window():
-    """Create the root window, the theme and the game notebook with its tabs."""
+    """Create the root window, the theme and the game tabs."""
     root = tk.Tk()
     root.title(WINDOW_TITLE)
     root.geometry("1280x820")
@@ -61,22 +91,11 @@ def build_window():
     icon_path = _find_icon()
     if icon_path:
         try:
-            root.iconphoto(False, tk.PhotoImage(file=str(icon_path)))
+            root.iconphoto(True, tk.PhotoImage(file=str(icon_path)))  # game screens too
         except tk.TclError as e:
             log.warning("Could not set the window icon: %s", e)
             icon_path = None
-
-    _build_header(root, icon_path)
-    games = ttk.Notebook(root, style="Game.TNotebook")
-    games.pack(fill="both", expand=True)
-
-    # Each game gets its own frame, so a search on one tab never touches another.
-    league = LeagueTab(games)
-    games.add(league, text="League of Legends")
-    deadlock = DeadlockTab(games)
-    games.add(deadlock, text="Deadlock")
-    dota2 = DotaTab(games)
-    games.add(dota2, text="Dota 2")
+    root.window = _Window(root, icon_path)  # keeps the logo picture alive
     return root
 
 
@@ -84,6 +103,8 @@ def main():
     """Start Sabre Tracker."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     root = build_window()
+    root.update()  # draw the window first, then load the slow libraries behind it
+    libraries.warm_up()
     root.mainloop()
 
 

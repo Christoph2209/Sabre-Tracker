@@ -11,12 +11,15 @@ the fields the tab shows. Dota 2 has no item data in this app (FR5.7).
 import logging
 import threading
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
-import pandas as pd
-
-from sabre_tracker import http
+from sabre_tracker import http, libraries
 from sabre_tracker.cache import MatchCache
+from sabre_tracker.games.lobby import LobbyPlayer, make_lobby, whole_number
 from sabre_tracker.http import ApiError, ServiceDelayed, ServiceError, ServiceUnavailable
+from sabre_tracker.players import parse_players, search_name
+from sabre_tracker.settings import clean_name
+from sabre_tracker.ui.format import time_ago
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +64,34 @@ NUMBER_COLUMNS = (
 HERO_ID_FIELD = "id"
 HERO_NAME_FIELD = "localized_name"
 HERO_IMAGE_FIELD = "img"
+# Player search (/search): when the player's last known match was, as ISO text.
+SEARCH_LAST_MATCH_FIELD = "last_match_time"
+# Match details (/matches/{match_id}): how far Radiant is ahead in gold at each minute (only
+# for games OpenDota has read in full), and players[]. Only these fields are saved.
+LOBBY_LEAD_FIELD = "radiant_gold_adv"
+LOBBY_PLAYER_FIELDS = (
+    "account_id",
+    "personaname",
+    "hero_id",
+    "kills",
+    "deaths",
+    "assists",
+    "hero_damage",
+    "net_worth",
+    "rank_tier",
+    PLAYER_SLOT_FIELD,
+)
+# rank_tier: the medal in the tens and its stars in the ones. Immortal has no stars.
+MEDAL_NAMES = {
+    1: "Herald",
+    2: "Guardian",
+    3: "Crusader",
+    4: "Archon",
+    5: "Legend",
+    6: "Ancient",
+    7: "Divine",
+    8: "Immortal",
+}
 # game_mode numbers, from OpenDota's public constants (/api/constants/game_mode). 22 is
 # OpenDota's "all draft", the mode the Dota 2 client calls All Pick (ranked and
 # unranked); 1 is the older All Pick. Unknown numbers show as "Mode <n>".
@@ -141,6 +172,28 @@ def validate_count(count):
     if not MIN_GAMES <= count <= MAX_GAMES:
         raise ValueError(f"Games must be from {MIN_GAMES} to {MAX_GAMES}.")
     return count
+
+
+def _last_played(entry):
+    """Activity text for a player search row, or ``""`` when the time is missing or broken."""
+    try:
+        played = datetime.fromisoformat(entry.get(SEARCH_LAST_MATCH_FIELD))
+    except (TypeError, ValueError):
+        return ""
+    if played.tzinfo is None:
+        played = played.replace(tzinfo=UTC)
+    return f"last played {time_ago(played.timestamp())}"
+
+
+def search_players(name, get_json=http.get_json):
+    """Return the ``PlayerMatch`` rows for a Steam name, in OpenDota's order.
+
+    Raises ``ValueError`` for an empty name, ``NoPlayersFound`` when nobody matches and an
+    ``ApiError`` subclass when the call fails.
+    """
+    name = search_name(name)
+    reply = get_json(f"{API_BASE}/search", params={"q": name})
+    return parse_players(reply, name, _last_played)
 
 
 def fetch_matches(account_id, count, get_json=http.get_json):
@@ -281,6 +334,102 @@ def match_won(player_slot, radiant_win):
     return radiant == bool(radiant_win)
 
 
+# -------------------------------
+# One game's lobby
+# -------------------------------
+def medal_name(rank_tier):
+    """``Legend 3`` for a ``rank_tier`` of 53, or ``""`` when there is no medal."""
+    tier = whole_number(rank_tier)
+    if tier is None or tier // 10 not in MEDAL_NAMES:
+        return ""
+    name, stars = MEDAL_NAMES[tier // 10], tier % 10
+    return f"{name} {stars}" if stars and name != "Immortal" else name
+
+
+def _lobby_data(reply):
+    """The part of a match reply the game screen uses, or ``None`` for the wrong shape."""
+    players = reply.get("players") if isinstance(reply, dict) else None
+    entries = [
+        {field: p.get(field) for field in LOBBY_PLAYER_FIELDS}
+        for p in (players if isinstance(players, list) else [])
+        if isinstance(p, dict) and whole_number(p.get(PLAYER_SLOT_FIELD)) is not None
+    ]
+    if not entries:
+        return None
+    lead = reply.get(LOBBY_LEAD_FIELD)
+    return {
+        RADIANT_WIN_FIELD: reply.get(RADIANT_WIN_FIELD),
+        LOBBY_LEAD_FIELD: lead if isinstance(lead, list) else None,
+        "players": entries,
+    }
+
+
+def parse_lobby(data, account_id, heroes):
+    """Turn a match reply (or its saved part) into a ``Lobby``.
+
+    Raises ``ApiError`` when it has no players. Someone with a private profile has no
+    account ID or name; their numbers still count.
+    """
+    data = _lobby_data(data)
+    if data is None:
+        raise ApiError("OpenDota sent no players for this game.")
+    players, hidden = [], 0
+    for entry in data["players"]:
+        hero = hero_for(whole_number(entry["hero_id"]) or 0, heroes)
+        account, name = whole_number(entry["account_id"]), clean_name(entry["personaname"])
+        hidden += not name
+        players.append(
+            LobbyPlayer(
+                team=int(whole_number(entry[PLAYER_SLOT_FIELD]) >= DIRE_SLOT_START),
+                character=hero.name,
+                name=name,
+                is_you=account == int(account_id),
+                kills=whole_number(entry["kills"]),
+                deaths=whole_number(entry["deaths"]),
+                assists=whole_number(entry["assists"]),
+                damage=whole_number(entry["hero_damage"]),
+                wealth=whole_number(entry["net_worth"]),
+                medal=medal_name(entry["rank_tier"]),
+                icon_url=hero.icon_url,
+            )
+        )
+    radiant_win = data[RADIANT_WIN_FIELD]
+    radiant_won = None if radiant_win is None else bool(radiant_win)
+    teams = {
+        0: ("Radiant", radiant_won),
+        1: ("Dire", None if radiant_won is None else not radiant_won),
+    }
+    first = next((p.team for p in players if p.is_you), 0)
+    sign = 1 if first == 0 else -1
+    gold = [whole_number(value) for value in data[LOBBY_LEAD_FIELD] or []]
+    lead = [(60 * i, sign * value) for i, value in enumerate(gold) if value is not None]
+    notes = []
+    if hidden:
+        notes.append(f"{hidden} of {len(players)} players keep their name private.")
+    if not any(p.medal for p in players):
+        notes.append("OpenDota has no ranked medals for this game.")
+    missing = "" if lead else "OpenDota has no gold over time for this game."
+    return make_lobby(players, teams, "Net worth", lead, missing, notes)
+
+
+def fetch_lobby(match_id, account_id, heroes, cache=None, get_json=http.get_json):
+    """Return everyone in one game as a ``Lobby``. OpenDota is asked once per game.
+
+    Only the fields the game screen uses are saved. Raises an ``ApiError`` subclass when the
+    call fails or the reply has no players.
+    """
+    cache = cache or MatchCache("dota", "lobbies")
+    data = _lobby_data(cache.get(match_id))
+    if data is None:
+        data = _lobby_data(get_json(f"{API_BASE}/matches/{int(match_id)}"))
+        if data is not None:
+            try:
+                cache.put(match_id, data)
+            except OSError as e:
+                log.warning("Could not save Dota 2 match %s: %s", match_id, e)
+    return parse_lobby(data, account_id, heroes)
+
+
 def _number(value):
     """An int from a reply field, or ``None`` when the field is missing or not a number."""
     if value is None or isinstance(value, bool):
@@ -312,14 +461,15 @@ def to_frame(matches, heroes):
     """
     rows = [_to_row(entry, heroes) for entry in matches]
     rows.sort(key=lambda r: r["start_time"] or 0, reverse=True)
-    frame = pd.DataFrame(rows, columns=COLUMNS)
+    frame = libraries.pandas().DataFrame(rows, columns=COLUMNS)
     frame["won"] = frame["won"].astype(object)
     return frame
 
 
 def _known(won):
     """The known results in a ``won`` column as bools, skipping empty ones."""
-    return [bool(value) for value in won if value is not None and not pd.isna(value)]
+    # NaN is the only value unequal to itself.
+    return [bool(value) for value in won if value is not None and value == value]
 
 
 def _wins(won):
@@ -339,7 +489,7 @@ def _kda(kills, deaths, assists):
 
 def _mean(column):
     """Average of a number column, skipping empty values; 0.0 when nothing is left."""
-    values = pd.to_numeric(column, errors="coerce").dropna()
+    values = libraries.pandas().to_numeric(column, errors="coerce").dropna()
     return float(values.mean()) if len(values) else 0.0
 
 
@@ -349,6 +499,7 @@ def hero_stats(frame):
     Ties are broken by wins, then by hero name. The win rate counts only games with a
     known result. Columns: hero_id, hero, games, wins, win_rate (0 to 1).
     """
+    pd = libraries.pandas()
     columns = ["hero_id", "hero", "games", "wins", "win_rate"]
     if frame.empty:
         return pd.DataFrame(columns=columns)
@@ -395,7 +546,8 @@ def summary(frame):
     }
     if not games:
         return result
-    numbers = frame[["kills", "deaths", "assists"]].apply(pd.to_numeric, errors="coerce")
+    to_numeric = libraries.pandas().to_numeric
+    numbers = frame[["kills", "deaths", "assists"]].apply(to_numeric, errors="coerce")
     kdas = [
         _kda(int(k), int(d), int(a))
         for k, d, a in numbers.dropna().itertuples(index=False, name=None)

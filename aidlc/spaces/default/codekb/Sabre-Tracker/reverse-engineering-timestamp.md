@@ -2,29 +2,42 @@
 
 ## Run Record
 
-- Date: 2026-12-15
-- Commit: f59c1991c98100e5c175b4bf124a8e685cb67426
-- Note: the working tree had uncommitted changes at scan time (`src/LeagueTracker.py`, `src/TrackerUI.py`, `requirements.txt`, `.gitignore`, `.gitattributes`); the artifacts describe the files as they were on disk.
-- Breadth: full scan, first scan of this repo (no prior store).
+- Date: 2026-12-26
+- Commit: 609a43fe546b2a84a2ef8c9b4375569ceaad5425
+
+This was a full rescan at Minimal depth. The code was read only; no test, build or program was run. All application code, the build spec, the configuration and the CI workflow were read in full. Some test bodies and most sample files were only skimmed; they are listed under `shallow` below.
 
 ## Scope of Analysis
 
 ```yaml
 scope_version: 1
 kind: full
-intent: deadlock-dota-tabs
-fingerprint: 03696095d61bca76f783562499b2e2f6e7531677
+intent: steam-name-ui
+fingerprint: ce7cea6ed1f31fa2c236def0b67b1eaeea9c92a1
 analyzed:
   paths:
     - ./
   components:
-    - TrackerUI
-    - LeagueTracker
+    - App
+    - Theme
+    - Format
+    - DeadlockTab
+    - DotaTab
+    - LeagueTab
+    - DeadlockData
+    - DotaData
+    - LeagueData
+    - ApiClient
+    - Settings
+    - MatchCache
+    - Build spec
+    - Checks workflow
+    - Test suite
     - ValorantTracker
-    - PyInstaller Specs
-    - Dependency Manifest
 shallow:
   paths:
-    - src/icon.png
-    - src/favicon.ico
+    - tests/fixtures/
+    - tests/u2/
+    - tests/u3/
+    - tests/u4/
 ```

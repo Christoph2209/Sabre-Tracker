@@ -13,11 +13,11 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-import pandas as pd
-
-from sabre_tracker import http
+from sabre_tracker import http, libraries
 from sabre_tracker.cache import MatchCache
+from sabre_tracker.games.lobby import LobbyPlayer, make_lobby, team_lead, whole_number
 from sabre_tracker.http import ApiError, ServiceDelayed, ServiceError, ServiceUnavailable
+from sabre_tracker.players import parse_players, search_name
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +63,17 @@ META_ACCOUNT_FIELD = "account_id"
 META_ITEMS_FIELD = "items"
 META_ITEM_ID_FIELD = "item_id"
 META_ITEM_TIME_FIELD = "game_time_s"
+# For the game screen: winning_team in match_info; per player the team and final numbers,
+# and stats[], readings taken during the game with the souls and damage so far.
+META_WINNER_FIELD = "winning_team"
+META_TEAM_FIELD = "team"
+META_STATS_FIELD = "stats"
+META_STAT_TIME_FIELD = "time_stamp_s"
+META_WEALTH_FIELD = "net_worth"
+META_DAMAGE_FIELD = "player_damage"
 ITEM_WORKERS = 6
+# Player search (/v1/players/steam-search): games played in the last 30 days.
+SEARCH_RECENT_FIELD = "matches_played_last_30d"
 # match_mode numbers, from the ActiveMatchMode list in the Deadlock API's OpenAPI spec
 # (https://api.deadlock-api.com/openapi.json). Unknown numbers show as "Mode <n>".
 MODE_NAMES = {
@@ -144,6 +154,25 @@ def validate_count(count):
     if not MIN_GAMES <= count <= MAX_GAMES:
         raise ValueError(f"Games must be from {MIN_GAMES} to {MAX_GAMES}.")
     return count
+
+
+def _recent_games(entry):
+    """Activity text for a player search row, or ``""`` when the reply has no count."""
+    games = entry.get(SEARCH_RECENT_FIELD)
+    if isinstance(games, bool) or not isinstance(games, int) or games < 0:
+        return ""
+    return f"{games} game{'' if games == 1 else 's'} in the last 30 days"
+
+
+def search_players(name, get_json=http.get_json):
+    """Return the ``PlayerMatch`` rows for a Steam name, in the service's order.
+
+    Raises ``ValueError`` for an empty name, ``NoPlayersFound`` when nobody matches and an
+    ``ApiError`` subclass when the call fails.
+    """
+    name = search_name(name)
+    reply = get_json(f"{API_BASE}/v1/players/steam-search", params={"search_query": name})
+    return parse_players(reply, name, _recent_games)
 
 
 def fetch_match_history(account_id, count, get_json=http.get_json):
@@ -369,6 +398,91 @@ def load_items(history, account_id, cache, get_json=http.get_json, workers=ITEM_
         return dict(pool.map(one, match_ids))
 
 
+# -------------------------------
+# One game's lobby
+# -------------------------------
+def _lobby_entries(metadata):
+    """Return ``(match_info, players with a team)``, or ``None`` for the wrong shape."""
+    info = metadata.get(META_INFO_FIELD) if isinstance(metadata, dict) else None
+    players = info.get(META_PLAYERS_FIELD) if isinstance(info, dict) else None
+    entries = [
+        p
+        for p in (players if isinstance(players, list) else [])
+        if isinstance(p, dict) and whole_number(p.get(META_TEAM_FIELD)) is not None
+    ]
+    return (info, entries) if entries else None
+
+
+def _readings(player, field):
+    """A player's ``[(seconds, value), ...]`` for one field of ``stats[]``, oldest first."""
+    stats = player.get(META_STATS_FIELD)
+    found = [
+        (whole_number(entry.get(META_STAT_TIME_FIELD)), whole_number(entry.get(field)))
+        for entry in (stats if isinstance(stats, list) else [])
+        if isinstance(entry, dict)
+    ]
+    return sorted(pair for pair in found if None not in pair)
+
+
+def parse_lobby(metadata, account_id, heroes):
+    """Turn a match-metadata reply into a ``Lobby``. Raises ``ApiError`` when it cannot."""
+    found = _lobby_entries(metadata)
+    if found is None:
+        raise ApiError("The Deadlock service sent no players for this game.")
+    info, entries = found
+    players, series = [], []
+    for entry in entries:
+        hero = hero_for(whole_number(entry.get("hero_id")) or 0, heroes)
+        damage = _readings(entry, META_DAMAGE_FIELD)
+        team = whole_number(entry[META_TEAM_FIELD])
+        series.append((team, _readings(entry, META_WEALTH_FIELD)))
+        players.append(
+            LobbyPlayer(
+                team=team,
+                character=hero.name,
+                is_you=whole_number(entry.get(META_ACCOUNT_FIELD)) == int(account_id),
+                kills=whole_number(entry.get("kills")),
+                deaths=whole_number(entry.get("deaths")),
+                assists=whole_number(entry.get("assists")),
+                damage=damage[-1][1] if damage else None,  # the last reading is the total
+                wealth=whole_number(entry.get(META_WEALTH_FIELD)),
+                icon_url=hero.icon_url,
+            )
+        )
+    winner = whole_number(info.get(META_WINNER_FIELD))
+    numbers = sorted({p.team for p in players})
+    teams = {n: (f"Team {n + 1}", None if winner is None else n == winner) for n in numbers}
+    first = next((p.team for p in players if p.is_you), numbers[0])
+    lead = team_lead(series, first)
+    return make_lobby(
+        players,
+        teams,
+        "Souls",
+        lead,
+        "" if lead else "Deadlock's data has no souls over time for this game.",
+        ("Deadlock's data has no player names or ranked medals.",),
+    )
+
+
+def fetch_lobby(match_id, account_id, heroes, cache=None, get_json=http.get_json):
+    """Return everyone in one game as a ``Lobby``, from the match saved on disk.
+
+    A game that was not saved is fetched once and saved. Raises an ``ApiError`` subclass
+    when the call fails or the reply has no players.
+    """
+    cache = cache or MatchCache("deadlock")
+    saved = cache.get(match_id)
+    if _lobby_entries(saved) is not None:
+        return parse_lobby(saved, account_id, heroes)
+    metadata = get_json(f"{API_BASE}/v1/matches/{int(match_id)}/metadata")
+    lobby = parse_lobby(metadata, account_id, heroes)
+    try:
+        cache.put(match_id, metadata)
+    except OSError as e:
+        log.warning("Could not cache Deadlock match %s: %s", match_id, e)
+    return lobby
+
+
 def _to_row(entry, heroes, items_by_match):
     """Map one raw match-history entry to a table row."""
     row = {column: entry.get(field) for column, field in HISTORY_FIELDS.items()}
@@ -392,7 +506,7 @@ def to_frame(history, heroes, items_by_match=None):
     did not load). Without it every row has empty ``items`` and ``items_loaded`` False.
     """
     rows = [_to_row(entry, heroes, items_by_match) for entry in history]
-    return pd.DataFrame(rows, columns=COLUMNS)
+    return libraries.pandas().DataFrame(rows, columns=COLUMNS)
 
 
 def mode_name(mode):
@@ -417,7 +531,7 @@ def hero_stats(frame):
     """
     columns = ["hero_id", "hero", "games", "wins", "win_rate"]
     if frame.empty:
-        return pd.DataFrame(columns=columns)
+        return libraries.pandas().DataFrame(columns=columns)
     grouped = frame.groupby(["hero_id", "hero"], as_index=False).agg(
         games=("won", "size"), wins=("won", "sum")
     )

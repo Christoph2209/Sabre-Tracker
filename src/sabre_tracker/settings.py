@@ -1,8 +1,8 @@
-"""Settings: the saved Steam account ID, the one Steam ID check, and runtime API keys.
+"""Settings: the saved Steam player, the one Steam ID check, and runtime API keys.
 
-The Steam ID lives in ``settings.json`` in the app data folder. API keys are read at
-call time from a ``.env`` file next to the ``.exe`` (or in ``src/`` when run from
-source). Keys are never bundled, logged or stored anywhere else.
+The player's Steam ID, name and picture address live in ``settings.json`` in the app data
+folder. API keys are read at call time from a ``.env`` file next to the ``.exe`` (or in
+``src/`` when run from source). Keys are never bundled, logged or stored anywhere else.
 """
 
 import json
@@ -10,13 +10,21 @@ import logging
 import os
 import sys
 import tempfile
+import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
 
 APP_FOLDER_NAME = "SabreTracker"
 SETTINGS_FILE = "settings.json"
 STEAM_ID_KEY = "steam_account_id"
+STEAM_NAME_KEY = "steam_name"
+STEAM_AVATAR_KEY = "steam_avatar_url"
+MAX_NAME_LENGTH = 64  # Steam allows 32 characters
+# Unicode categories never shown in a name: control, format, surrogate and private use.
+HIDDEN_CATEGORIES = ("Cc", "Cf", "Cs", "Co")
 
 STEAM64_BASE = 76561197960265728
 MAX_ACCOUNT_ID = 4294967295
@@ -46,6 +54,15 @@ class MissingApiKey(Exception):
         self.name = name
         self.path = path
         self.message = message
+
+
+@dataclass(frozen=True)
+class SavedPlayer:
+    """The Steam player shown last: ID, and the name and picture address when known."""
+
+    account_id: int
+    name: str | None = None
+    avatar_url: str | None = None
 
 
 def app_data_dir():
@@ -87,22 +104,77 @@ def _read_settings():
     return data if isinstance(data, dict) else {}
 
 
-def load_steam_id():
-    """Return the saved 32-bit Steam account ID, or ``None`` when none is saved."""
-    value = _read_settings().get(STEAM_ID_KEY)
+def is_account_id(value):
+    """True when ``value`` is a whole number in the 32-bit Steam account ID range."""
     if isinstance(value, bool) or not isinstance(value, int):
+        return False
+    return 1 <= value <= MAX_ACCOUNT_ID
+
+
+def clean_name(value):
+    """Return ``value`` as one tidy line of at most ``MAX_NAME_LENGTH`` characters.
+
+    Steam names are written by other people, so control and direction-changing characters
+    are dropped. Anything that is not text becomes an empty string.
+    """
+    if not isinstance(value, str):
+        return ""
+    spaced = "".join(" " if c.isspace() else c for c in value)
+    shown = "".join(c for c in spaced if unicodedata.category(c) not in HIDDEN_CATEGORIES)
+    return " ".join(shown.split())[:MAX_NAME_LENGTH].rstrip()
+
+
+def clean_picture_url(value):
+    """Return ``value`` when it is an ``https`` web address, else ``None``."""
+    if not isinstance(value, str):
         return None
-    return value if 1 <= value <= MAX_ACCOUNT_ID else None
+    try:
+        parts = urlsplit(value.strip())
+    except ValueError:
+        return None
+    return value.strip() if parts.scheme == "https" and parts.hostname else None
 
 
-def save_steam_id(account_id):
-    """Save the Steam account ID. Raises ``SettingsError`` when the file cannot be written."""
+def load_player():
+    """Return the ``SavedPlayer``, or ``None`` when no valid Steam account ID is saved.
+
+    A file from an older version holds only the ID. A broken name or picture is ignored.
+    """
     data = _read_settings()
-    data[STEAM_ID_KEY] = int(account_id)
+    account_id = data.get(STEAM_ID_KEY)
+    if not is_account_id(account_id):
+        return None
+    name = clean_name(data.get(STEAM_NAME_KEY)) or None
+    return SavedPlayer(account_id, name, clean_picture_url(data.get(STEAM_AVATAR_KEY)))
+
+
+def save_player(player):
+    """Save the player shown last. Raises ``SettingsError`` when the file cannot be written.
+
+    A player without a name or picture removes the previous player's name or picture.
+    """
+    data = _read_settings()
+    data[STEAM_ID_KEY] = int(player.account_id)
+    for key, value in ((STEAM_NAME_KEY, player.name), (STEAM_AVATAR_KEY, player.avatar_url)):
+        if value:
+            data[key] = value
+        else:
+            data.pop(key, None)
     try:
         write_json_atomic(app_data_dir() / SETTINGS_FILE, data)
     except OSError as e:
         raise SettingsError(f"Could not save your Steam ID: {e}") from e
+
+
+def load_steam_id():
+    """Return the saved 32-bit Steam account ID, or ``None`` when none is saved."""
+    player = load_player()
+    return player.account_id if player else None
+
+
+def save_steam_id(account_id):
+    """Save a player known only by ID. Raises ``SettingsError`` when it cannot be written."""
+    save_player(SavedPlayer(int(account_id)))
 
 
 def parse_steam_id(text):

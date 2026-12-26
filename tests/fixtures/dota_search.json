@@ -1,0 +1,15 @@
+[
+  {
+    "account_id": 100200311,
+    "personaname": "Paper Lantern",
+    "avatarfull": "https://pictures.example/b1_full.jpg",
+    "last_match_time": "2026-12-20T18:30:00.000Z",
+    "sml": 1
+  },
+  {
+    "account_id": 100200312,
+    "personaname": "Paper Lantern",
+    "avatarfull": "https://pictures.example/b2_full.jpg",
+    "sml": 0.9
+  }
+]

@@ -4,13 +4,16 @@ Thread rule: call these functions only from worker threads, never from the Tk ma
 thread. One ``requests.Session`` is shared by the whole app; that is safe here because
 every call is a read-only GET with no per-call session state.
 
+The session is made on the first call, because loading requests slows the start of the app.
+
 Keys go only in the ``headers`` argument, never in URLs or log text.
 """
 
 import logging
+import threading
 import time
 
-import requests
+from sabre_tracker import libraries
 
 log = logging.getLogger(__name__)
 
@@ -20,8 +23,26 @@ MAX_RETRIES = 3
 DEFAULT_RETRY_WAIT = 2.0
 MAX_RETRY_WAIT = 10.0
 
-SESSION = requests.Session()
-SESSION.headers["User-Agent"] = USER_AGENT
+_session_lock = threading.Lock()
+_session = None
+
+
+def session():
+    """Return the app's one session, made on first use. Not for the main thread."""
+    global _session
+    with _session_lock:
+        if _session is None:
+            new = libraries.requests().Session()
+            new.headers["User-Agent"] = USER_AGENT
+            _session = new
+        return _session
+
+
+def __getattr__(name):
+    """``http.SESSION`` still names the shared session, without making it on import."""
+    if name == "SESSION":
+        return session()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class ApiError(Exception):
@@ -67,9 +88,10 @@ def _retry_wait(response):
 def _get(url, params, headers, timeout, sleep):
     """GET with the shared session; retry 429s, map failures to ``ApiError`` subclasses."""
     timeout = min(timeout, MAX_TIMEOUT)
+    requests = libraries.requests()
     for attempt in range(MAX_RETRIES + 1):
         try:
-            response = SESSION.get(url, params=params, headers=headers, timeout=timeout)
+            response = session().get(url, params=params, headers=headers, timeout=timeout)
         except (requests.ConnectionError, requests.Timeout) as e:
             log.warning("Request to %s failed: %s", url, e.__class__.__name__)
             raise ServiceUnavailable() from e
