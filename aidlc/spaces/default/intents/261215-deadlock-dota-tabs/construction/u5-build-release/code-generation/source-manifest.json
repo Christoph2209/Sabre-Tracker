@@ -1,0 +1,14 @@
+{
+  "stage": "code-generation",
+  "unit": "u5-build-release",
+  "version": 1,
+  "writes": [
+    { "path": "src/SabreTracker3.spec" },
+    { "path": "README.md" },
+    { "path": "requirements.txt" },
+    { "path": "requirements-dev.txt" },
+    { "path": "tests/u5/__init__.py" },
+    { "path": "tests/u5/test_build_setup.py" },
+    { "path": "tests/u5/test_runtime_key.py" }
+  ]
+}

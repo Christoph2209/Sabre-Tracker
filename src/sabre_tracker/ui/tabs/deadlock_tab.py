@@ -1,13 +1,16 @@
-"""DeadlockTab: Steam ID search, a win-rate tile, match cards and a K/D/A trend chart.
+"""DeadlockTab: Steam ID search, summary tiles, match cards with items, and four charts.
 
 Network work runs on a daemon thread and results come back to the Tk main thread with
 ``after``. Errors are shown on this tab only. The stats come from DeadlockData; this
-module only draws.
+module only draws. The mode filter recalculates everything from the loaded games with
+no new calls.
 """
 
 import logging
 import threading
 import tkinter as tk
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from tkinter import ttk
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
@@ -16,8 +19,10 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 from matplotlib.transforms import blended_transform_factory
 
+from sabre_tracker import http
+from sabre_tracker.cache import MatchCache
 from sabre_tracker.games import deadlock
-from sabre_tracker.http import ApiError
+from sabre_tracker.http import ApiError, ServiceUnavailable
 from sabre_tracker.settings import (
     SettingsError,
     SteamIdError,
@@ -26,17 +31,47 @@ from sabre_tracker.settings import (
     save_steam_id,
 )
 from sabre_tracker.ui import theme
-from sabre_tracker.ui.format import format_duration, kda_ratio, time_ago
+from sabre_tracker.ui.format import compact, format_duration, kda_ratio, time_ago
 
 log = logging.getLogger(__name__)
 
 HERO_ICON_SIZE = (44, 44)
+ITEM_ICON_SIZE = (24, 24)
+ICON_WORKERS = 6
 DEFAULT_GAMES = 10
+TOP_ITEMS = 10
+TOP_HEROES = 10
 STEAM_ID_HINT = "Steam account ID or friend code"
 EMPTY_TEXT = (
     "Enter your Steam account ID (your Steam friend code) above, then press Search\n"
     "to see your recent Deadlock games and how your K/D/A is trending."
 )
+NO_MODES_TEXT = "No games in the selected modes.\nTick a mode above to see its games."
+CHART_PAGES = (
+    ("kda", "K/D/A"),
+    ("souls", "Souls"),
+    ("items", "Items"),
+    ("heroes", "Heroes"),
+)
+
+
+@dataclass
+class _Loaded:
+    """Everything one search loaded, handed from the worker thread to the main thread."""
+
+    account_id: int
+    frame: object
+    items: dict
+    hero_icons: dict
+    item_icons: dict
+    stale: bool
+    saved_at: float | None
+    warning: str | None
+
+
+def _offline_get_json(url, **kwargs):
+    """Used while showing saved games: answer only from the disk cache, never the network."""
+    raise ServiceUnavailable()
 
 
 class DeadlockTab(tk.Frame):
@@ -46,6 +81,9 @@ class DeadlockTab(tk.Frame):
         super().__init__(parent, bg=theme.PAGE)
         self._busy = False
         self._photos = []  # keep Tk images alive while their cards are shown
+        self._loaded = None
+        self._mode_vars = {}
+        self._render_token = 0
         self._build_search_bar()
         tk.Frame(self, bg=theme.BORDER, height=1).pack(fill="x")
         self._build_body()
@@ -53,7 +91,7 @@ class DeadlockTab(tk.Frame):
         if saved:
             self.id_entry.set_value(str(saved))
         self._show_empty(EMPTY_TEXT)
-        self._show_chart_message("The K/D/A chart appears here after a search")
+        self._show_chart_message("Charts appear here after a search")
 
     # -------------------------------
     # Layout
@@ -138,17 +176,31 @@ class DeadlockTab(tk.Frame):
         )
         self.status_label.pack(side="right")
 
+        # Shown only while saved games are on screen because the service is down.
+        self.banner = tk.Label(
+            main,
+            text="",
+            bg=theme.RAISED,
+            fg=theme.WARN,
+            font=(theme.FONT, 9, "bold"),
+            anchor="w",
+            padx=12,
+            pady=6,
+        )
+
         self.summary_frame = tk.Frame(main, bg=theme.PAGE)
-        self.summary_frame.pack(fill="x", pady=(12, 16))
+        self.summary_frame.pack(fill="x", pady=(12, 8))
+
+        self.filter_frame = tk.Frame(main, bg=theme.PAGE)
+        self.filter_frame.pack(fill="x", pady=(0, 10))
 
         content = tk.Frame(main, bg=theme.PAGE)
         content.pack(fill="both", expand=True)
         content.columnconfigure(0, weight=5)
-        content.columnconfigure(1, weight=4, minsize=440)
+        content.columnconfigure(1, weight=4, minsize=460)
         content.rowconfigure(0, weight=1)
         self._build_match_list(content)
-        self.chart_panel = tk.Frame(content, bg=theme.SURFACE, padx=8, pady=8)
-        self.chart_panel.grid(row=0, column=1, sticky="nsew")
+        self._build_chart_notebook(content)
 
     def _build_match_list(self, content):
         column = tk.Frame(content, bg=theme.PAGE)
@@ -170,6 +222,17 @@ class DeadlockTab(tk.Frame):
         # Scroll the match list with the mouse wheel while the pointer is over it.
         column.bind("<Enter>", lambda e: self.list_canvas.bind_all("<MouseWheel>", self._on_wheel))
         column.bind("<Leave>", lambda e: self.list_canvas.unbind_all("<MouseWheel>"))
+
+    def _build_chart_notebook(self, content):
+        panel = tk.Frame(content, bg=theme.SURFACE)
+        panel.grid(row=0, column=1, sticky="nsew")
+        self.chart_book = ttk.Notebook(panel)
+        self.chart_book.pack(fill="both", expand=True)
+        self.chart_pages = {}
+        for key, title in CHART_PAGES:
+            page = tk.Frame(self.chart_book, bg=theme.SURFACE, padx=8, pady=8)
+            self.chart_book.add(page, text=title)
+            self.chart_pages[key] = page
 
     def _on_wheel(self, event):
         self.list_canvas.yview_scroll(int(-event.delta / 120), "units")
@@ -216,35 +279,68 @@ class DeadlockTab(tk.Frame):
         return None
 
     def _load(self, account_id, count, warning):
-        """Worker thread: fetch, build the table and download icons, then hand back."""
+        """Worker thread: fetch games, assets and items, build the table, download icons."""
         try:
-            history = deadlock.fetch_match_history(account_id, count)
-            try:
-                heroes = deadlock.fetch_heroes()
-            except ApiError as e:
-                log.warning("Hero names unavailable, showing IDs: %s", e.message)
-                heroes = {}
-            frame = deadlock.to_frame(history, heroes)
-            stats = deadlock.summary(frame)
-            icons = self._download_icons(frame, heroes)
+            cache = MatchCache("deadlock")
+            result = deadlock.load_games(account_id, count, cache)
+            heroes = self._fetch_assets(deadlock.fetch_heroes, "Hero names")
+            items = self._fetch_assets(deadlock.fetch_items, "Item names")
+            # Saved games are shown when the service is down: read items from disk only.
+            get_json = _offline_get_json if result.stale else http.get_json
+            by_match = deadlock.load_items(result.history, account_id, cache, get_json=get_json)
+            frame = deadlock.to_frame(result.history, heroes, by_match)
+            hero_icons, item_icons = self._download_icons(frame, heroes, items)
+            loaded = _Loaded(
+                account_id,
+                frame,
+                items,
+                hero_icons,
+                item_icons,
+                result.stale,
+                result.saved_at,
+                warning,
+            )
         except (ApiError, deadlock.NoGamesFound) as e:
-            message = e.message
-            self.after(0, lambda: self._show_error(message))
+            error = e
+            self.after(0, lambda: self._show_error(error))
             return
-        except Exception:
+        except Exception as e:
             log.exception("Deadlock search failed")
-            self.after(0, lambda: self._show_error("Something went wrong loading your games."))
+            error = e
+            self.after(0, lambda: self._show_error(error))
             return
-        self.after(0, lambda: self._show_results(account_id, frame, stats, icons, warning))
+        self.after(0, lambda: self._show_results(loaded))
 
     @staticmethod
-    def _download_icons(frame, heroes):
-        """Return ``{hero_id: (url, PIL image or None)}`` for the heroes in the table."""
-        icons = {}
-        for hero_id in frame["hero_id"].unique():
-            url = deadlock.hero_for(int(hero_id), heroes).icon_url
-            icons[int(hero_id)] = (url, theme.load_image(url, HERO_ICON_SIZE))
-        return icons
+    def _fetch_assets(fetch, what):
+        """Fetch hero or item assets; on failure log it and fall back to IDs."""
+        try:
+            return fetch()
+        except ApiError as e:
+            log.warning("%s unavailable, showing IDs: %s", what, e.message)
+            return {}
+
+    @staticmethod
+    def _download_icons(frame, heroes, items):
+        """Return hero and item icons as ``{id: (url, PIL image or None)}``, in parallel."""
+        hero_urls = {
+            int(h): deadlock.hero_for(int(h), heroes).icon_url for h in frame["hero_id"].unique()
+        }
+        item_ids = set()
+        for bought in frame["items"]:
+            item_ids.update(deadlock.shop_item_ids(bought, items))
+        item_urls = {i: deadlock.item_for(i, items).icon_url for i in item_ids}
+
+        jobs = [("hero", k, url, HERO_ICON_SIZE) for k, url in hero_urls.items()]
+        jobs += [("item", k, url, ITEM_ICON_SIZE) for k, url in item_urls.items()]
+        hero_icons, item_icons = {}, {}
+        if not jobs:
+            return hero_icons, item_icons
+        with ThreadPoolExecutor(max_workers=ICON_WORKERS) as pool:
+            images = pool.map(lambda job: theme.load_image(job[2], job[3]), jobs)
+            for (kind, key, url, _), image in zip(jobs, images, strict=True):
+                (hero_icons if kind == "hero" else item_icons)[key] = (url, image)
+        return hero_icons, item_icons
 
     # -------------------------------
     # Views
@@ -260,11 +356,25 @@ class DeadlockTab(tk.Frame):
     def _set_status(self, text, colour):
         self.status_label.config(text=text, fg=colour)
 
-    def _show_error(self, message):
+    def _show_banner(self, text):
+        if text:
+            self.banner.config(text=text)
+            self.banner.pack(fill="x", pady=(10, 0), before=self.summary_frame)
+        else:
+            self.banner.pack_forget()
+
+    def _show_error(self, error):
+        message, next_step = deadlock.describe_error(error)
+        self._loaded = None
+        self._render_token += 1  # drop any chart drawing still waiting
         self._set_busy(False)
         self._set_status("", theme.INK_2)
+        self._show_banner("")
+        self.games_label.config(text="")
         theme.clear(self.summary_frame)
-        self._show_empty(f"{message}\nCheck the Steam ID and try again.")
+        theme.clear(self.filter_frame)
+        self._mode_vars = {}
+        self._show_empty(f"{message}\n{next_step}")
         self._show_chart_message("No chart to show")
 
     def _show_empty(self, text):
@@ -279,50 +389,127 @@ class DeadlockTab(tk.Frame):
             justify="center",
         ).pack(pady=60)
 
+    def _show_page_message(self, key, text):
+        page = self.chart_pages[key]
+        theme.clear(page)
+        tk.Label(page, text=text, bg=theme.SURFACE, fg=theme.INK_2, font=(theme.FONT, 10)).pack(
+            expand=True
+        )
+
     def _show_chart_message(self, text):
-        theme.clear(self.chart_panel)
-        tk.Label(
-            self.chart_panel, text=text, bg=theme.SURFACE, fg=theme.INK_2, font=(theme.FONT, 10)
-        ).pack(expand=True)
+        for key, _ in CHART_PAGES:
+            self._show_page_message(key, text)
 
-    def _show_results(self, account_id, frame, stats, icons, warning):
+    def _show_results(self, loaded):
+        self._loaded = loaded
         self._set_busy(False)
-        self._set_status(warning or "", theme.WARN if warning else theme.INK_2)
-        self.player_label.config(text=f"Steam account {account_id}")
-        self.games_label.config(text=f"Last {stats['games']} games")
-        self._build_win_rate_tile(stats)
+        self._set_status(loaded.warning or "", theme.WARN if loaded.warning else theme.INK_2)
+        self.player_label.config(text=f"Steam account {loaded.account_id}")
+        if loaded.stale:
+            self._show_banner(
+                "The Deadlock service is down. Showing your saved games from "
+                f"{time_ago(loaded.saved_at) or 'earlier'}; they may be out of date."
+            )
+        else:
+            self._show_banner("")
+        self._build_mode_filter(deadlock.modes(loaded.frame))
+        self._render()
 
+    def _build_mode_filter(self, mode_names):
+        """One checkbox per mode found, all ticked after a search."""
+        theme.clear(self.filter_frame)
+        self._mode_vars = {}
+        if not mode_names:
+            return
+        tk.Label(
+            self.filter_frame, text="Modes", bg=theme.PAGE, fg=theme.INK_2, font=(theme.FONT, 9)
+        ).pack(side="left", padx=(0, 8))
+        for name in mode_names:
+            var = tk.BooleanVar(value=True)
+            self._mode_vars[name] = var
+            tk.Checkbutton(
+                self.filter_frame,
+                text=name,
+                variable=var,
+                command=self._render,
+                bg=theme.PAGE,
+                fg=theme.INK,
+                selectcolor=theme.RAISED,
+                activebackground=theme.PAGE,
+                activeforeground=theme.INK,
+                font=(theme.FONT, 9),
+                highlightthickness=0,
+                bd=0,
+            ).pack(side="left", padx=(0, 10))
+
+    def _render(self):
+        """Draw tiles, cards and charts for the games in the ticked modes (no new calls)."""
+        loaded = self._loaded
+        if loaded is None:
+            return
+        selected = [name for name, var in self._mode_vars.items() if var.get()]
+        frame = deadlock.filter_modes(loaded.frame, selected)
+        stats = deadlock.summary(frame)
+        total = len(loaded.frame)
+        shown = f"Last {total} games" if total == len(frame) else f"{len(frame)} of {total} games"
+        self.games_label.config(text=shown + (" (saved)" if loaded.stale else ""))
+        self._build_tiles(stats)
+
+        if frame.empty:
+            self._show_empty(NO_MODES_TEXT)
+            self._show_chart_message("No games in the selected modes")
+            return
         theme.clear(self.results_frame)
         self._photos = []
         for _, row in frame.iterrows():
-            url, pil_image = icons.get(int(row["hero_id"]), (None, None))
+            url, pil_image = loaded.hero_icons.get(int(row["hero_id"]), (None, None))
             self._build_match_card(row, theme.photo_image(url, pil_image, HERO_ICON_SIZE))
         self.list_canvas.yview_moveto(0)
         self._show_chart_message("Drawing chart…")
-        self.after(50, lambda: self._draw_kda_chart(frame))
+        self._render_token += 1
+        token = self._render_token
+        # Draw after the cards appear; skip if the filter changed again in the meantime.
+        self.after(50, lambda: token == self._render_token and self._draw_charts(frame))
 
-    def _build_win_rate_tile(self, stats):
-        theme.clear(self.summary_frame)
+    # -------------------------------
+    # Tiles
+    # -------------------------------
+    def _tile(self, title):
         tile = tk.Frame(self.summary_frame, bg=theme.SURFACE, padx=16, pady=12)
-        tile.pack(side="left")
+        tile.pack(side="left", padx=(0, 12), fill="y")
+        tk.Label(tile, text=title, bg=theme.SURFACE, fg=theme.INK_2, font=(theme.FONT, 9)).pack(
+            anchor="w"
+        )
+        return tile
+
+    @staticmethod
+    def _tile_value(tile, value, detail):
         tk.Label(
-            tile, text="Win rate", bg=theme.SURFACE, fg=theme.INK_2, font=(theme.FONT, 9)
+            tile, text=value, bg=theme.SURFACE, fg=theme.INK, font=(theme.FONT, 18, "bold")
         ).pack(anchor="w")
-        tk.Label(
-            tile,
-            text=f"{stats['win_rate']:.0%}",
-            bg=theme.SURFACE,
-            fg=theme.INK,
-            font=(theme.FONT, 18, "bold"),
-        ).pack(anchor="w")
-        tk.Label(
-            tile,
-            text=f"{stats['wins']}W  {stats['losses']}L",
-            bg=theme.SURFACE,
-            fg=theme.INK_2,
-            font=(theme.FONT, 9),
-        ).pack(anchor="w")
+        tk.Label(tile, text=detail, bg=theme.SURFACE, fg=theme.INK_2, font=(theme.FONT, 9)).pack(
+            anchor="w"
+        )
+
+    def _build_tiles(self, stats):
+        theme.clear(self.summary_frame)
+        tile = self._tile("Win rate")
+        self._tile_value(tile, f"{stats['win_rate']:.0%}", f"{stats['wins']}W  {stats['losses']}L")
         self._build_win_loss_bar(tile, stats["wins"], stats["losses"])
+
+        self._tile_value(
+            self._tile("Average KDA"), f"{stats['avg_kda']:.2f}", "(K + A) / D per game"
+        )
+        self._tile_value(self._tile("Average souls"), compact(stats["avg_souls"]), "souls per game")
+        tile = self._tile("Most played hero")
+        if stats["top_hero"]:
+            self._tile_value(
+                tile,
+                stats["top_hero"],
+                f"{stats['top_hero_games']} games · {stats['top_hero_win_rate']:.0%} win rate",
+            )
+        else:
+            self._tile_value(tile, "—", "no games")
 
     @staticmethod
     def _build_win_loss_bar(parent, wins, losses):
@@ -350,6 +537,9 @@ class DeadlockTab(tk.Frame):
                 font=(theme.FONT, 8, "bold"),
             )
 
+    # -------------------------------
+    # Match cards
+    # -------------------------------
     def _build_match_card(self, row, photo):
         won = bool(row["won"])
         card = tk.Frame(self.results_frame, bg=theme.SURFACE)
@@ -389,9 +579,12 @@ class DeadlockTab(tk.Frame):
             font=(theme.FONT, 9, "bold"),
         ).pack(side="left")
 
-        when = " · ".join(
-            p for p in (format_duration(row["duration_s"]), time_ago(row["start_time"])) if p
+        parts = (
+            str(row["mode"]),
+            format_duration(row["duration_s"]),
+            time_ago(row["start_time"]),
         )
+        when = " · ".join(p for p in parts if p)
         tk.Label(body, text=when, bg=theme.SURFACE, fg=theme.INK_2, font=(theme.FONT, 9)).grid(
             row=1, column=1, sticky="w"
         )
@@ -408,32 +601,100 @@ class DeadlockTab(tk.Frame):
         ).pack()
         tk.Label(
             kda,
-            text=f"{kda_ratio(k, d, a):.2f} KDA",
+            text=f"{kda_ratio(k, d, a):.2f} KDA · {compact(row['net_worth'])} souls",
             bg=theme.SURFACE,
             fg=theme.INK_2,
             font=(theme.FONT, 9),
         ).pack()
 
+        self._build_item_row(body, row)
+
+    def _build_item_row(self, body, row):
+        """A row of shop-item icons with name tooltips, or a note when there is no item data."""
+        strip = tk.Frame(body, bg=theme.SURFACE)
+        strip.grid(row=2, column=1, columnspan=2, sticky="w", pady=(8, 0))
+        if not bool(row["items_loaded"]):
+            note = "No item data"
+        else:
+            items = self._loaded.items
+            shop = deadlock.shop_item_ids(row["items"], items)
+            note = None if shop else "No items bought"
+        if note:
+            tk.Label(strip, text=note, bg=theme.SURFACE, fg=theme.INK_2, font=(theme.FONT, 8)).pack(
+                side="left"
+            )
+            return
+        for item_id in shop:
+            url, pil_image = self._loaded.item_icons.get(item_id, (None, None))
+            photo = theme.photo_image(url, pil_image, ITEM_ICON_SIZE)
+            self._photos.append(photo)
+            label = tk.Label(strip, image=photo, bg=theme.SURFACE)
+            label.pack(side="left", padx=(0, 3))
+            theme.ToolTip(label, deadlock.item_for(item_id, items).name)
+
     # -------------------------------
-    # K/D/A chart
+    # Charts
     # -------------------------------
-    def _draw_kda_chart(self, frame):
+    def _draw_charts(self, frame):
+        """Draw all four chart pages for the shown games."""
+        rows = frame.iloc[::-1].reset_index(drop=True)  # oldest -> newest
+        self._draw_kda_chart(self.chart_pages["kda"], rows)
+        self._draw_souls_chart(self.chart_pages["souls"], rows)
+        self._draw_items_chart(self.chart_pages["items"], frame)
+        self._draw_heroes_chart(self.chart_pages["heroes"], frame)
+
+    @staticmethod
+    def _new_figure():
+        fig = Figure(figsize=(5.0, 4.6), dpi=100, facecolor=theme.SURFACE)
+        return fig, fig.add_subplot(111)
+
+    @staticmethod
+    def _show_figure(page, fig):
+        theme.clear(page)
+        fig.tight_layout()
+        canvas = FigureCanvasTkAgg(fig, master=page)
+        widget = canvas.get_tk_widget()
+        widget.configure(bg=theme.SURFACE, highlightthickness=0)
+        widget.pack(fill="both", expand=True)
+        canvas.draw()
+        return canvas
+
+    @staticmethod
+    def _result_legend(ax, handles):
+        """Add Win (circle) and Loss (triangle) markers to a legend below the plot."""
+        handles = list(handles) + [
+            Line2D([], [], marker="o", linestyle="", color=theme.GOOD, markersize=7, label="Win"),
+            Line2D([], [], marker="v", linestyle="", color=theme.BAD, markersize=7, label="Loss"),
+        ]
+        ax.legend(
+            handles=handles,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.16),
+            ncol=5,
+            frameon=False,
+            fontsize=8,
+            labelcolor=theme.INK_2,
+        )
+
+    @staticmethod
+    def _game_axis(ax, count):
+        ax.set_xlim(0.5, count + 0.5)
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=10))
+        ax.set_xlabel("Games, oldest → newest", color=theme.INK_2, fontsize=8, labelpad=6)
+
+    def _draw_kda_chart(self, page, rows):
         """Kills, deaths and assists per game on one axis, oldest game on the left.
 
         Each game's result is shown above the plot by marker shape and colour: a green
         circle for a win, a red triangle for a loss. Hover shows the game's numbers.
         """
-        theme.clear(self.chart_panel)
-        rows = frame.iloc[::-1].reset_index(drop=True)  # oldest -> newest
         games = list(range(1, len(rows) + 1))
         series = [
             ("Kills", "kills", theme.KILLS_COLOUR, "-"),
             ("Deaths", "deaths", theme.DEATHS_COLOUR, "--"),
             ("Assists", "assists", theme.ASSISTS_COLOUR, ":"),
         ]
-
-        fig = Figure(figsize=(5.0, 4.6), dpi=100, facecolor=theme.SURFACE)
-        ax = fig.add_subplot(111)
+        fig, ax = self._new_figure()
         theme.style_axes(ax, "K/D/A per game")
         for label, column, colour, style in series:
             ax.plot(
@@ -477,33 +738,82 @@ class DeadlockTab(tk.Frame):
 
         peak = max(rows[["kills", "deaths", "assists"]].to_numpy().max(), 1)
         ax.set_ylim(0, peak * 1.15)
-        ax.set_xlim(0.5, len(games) + 0.5)
-        ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=10))
         ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-        ax.set_xlabel("Games, oldest → newest", color=theme.INK_2, fontsize=8, labelpad=6)
-
+        self._game_axis(ax, len(games))
         handles, _ = ax.get_legend_handles_labels()
-        handles += [
-            Line2D([], [], marker="o", linestyle="", color=theme.GOOD, markersize=7, label="Win"),
-            Line2D([], [], marker="v", linestyle="", color=theme.BAD, markersize=7, label="Loss"),
-        ]
-        ax.legend(
-            handles=handles,
-            loc="upper center",
-            bbox_to_anchor=(0.5, -0.16),
-            ncol=5,
-            frameon=False,
-            fontsize=8,
-            labelcolor=theme.INK_2,
-        )
-        fig.tight_layout()
+        self._result_legend(ax, handles)
+        canvas = self._show_figure(page, fig)
+        self._connect_hover(canvas.figure, ax, rows, games)
 
-        canvas = FigureCanvasTkAgg(fig, master=self.chart_panel)
-        widget = canvas.get_tk_widget()
-        widget.configure(bg=theme.SURFACE, highlightthickness=0)
-        widget.pack(fill="both", expand=True)
-        canvas.draw()
-        self._connect_hover(fig, ax, rows, games)
+    def _draw_souls_chart(self, page, rows):
+        """Souls per game as a line; each point is a green circle (win) or red triangle (loss)."""
+        games = list(range(1, len(rows) + 1))
+        souls = rows["net_worth"].tolist()
+        wins = rows["won"].tolist()
+        fig, ax = self._new_figure()
+        theme.style_axes(ax, "Souls per game")
+        ax.plot(games, souls, color=theme.ACCENT, linewidth=2, zorder=3)
+        win_points = [(g, s) for g, s, w in zip(games, souls, wins, strict=True) if w]
+        loss_points = [(g, s) for g, s, w in zip(games, souls, wins, strict=True) if not w]
+        if win_points:
+            ax.scatter(*zip(*win_points, strict=True), marker="o", s=44, c=theme.GOOD, zorder=4)
+        if loss_points:
+            ax.scatter(*zip(*loss_points, strict=True), marker="v", s=52, c=theme.BAD, zorder=4)
+        ax.set_ylim(0, max(max(souls), 1) * 1.15)
+        ax.yaxis.set_major_formatter(lambda value, _: compact(value))
+        self._game_axis(ax, len(games))
+        souls_line = Line2D([], [], color=theme.ACCENT, linewidth=2, label="Souls")
+        self._result_legend(ax, [souls_line])
+        self._show_figure(page, fig)
+
+    def _draw_items_chart(self, page, frame):
+        """Horizontal bars of the most-bought shop items, with an "items from N of M" note."""
+        counted = deadlock.item_counts(frame, self._loaded.items, top=TOP_ITEMS)
+        if not counted["counts"]:
+            self._show_page_message(
+                "items",
+                f"No item data for these games (items from {counted['loaded']} of "
+                f"{counted['total']} games)",
+            )
+            return
+        entries = list(reversed(counted["counts"]))  # most bought at the top
+        names = [name for _, name, _ in entries]
+        values = [n for _, _, n in entries]
+        fig, ax = self._new_figure()
+        theme.style_axes(ax, "Most-bought items")
+        ax.yaxis.grid(False)
+        ax.xaxis.grid(True, color=theme.GRID, linewidth=1)
+        bars = ax.barh(names, values, color=theme.ACCENT, zorder=3)
+        ax.bar_label(bars, labels=[str(v) for v in values], padding=4, color=theme.INK, fontsize=8)
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+        ax.set_xlim(0, max(values) * 1.2)
+        ax.set_xlabel(
+            f"Games bought in · items from {counted['loaded']} of {counted['total']} games",
+            color=theme.INK_2,
+            fontsize=8,
+            labelpad=6,
+        )
+        self._show_figure(page, fig)
+
+    def _draw_heroes_chart(self, page, frame):
+        """Games played per hero as horizontal bars, labelled with the win rate."""
+        stats = deadlock.hero_stats(frame).head(TOP_HEROES).iloc[::-1]
+        names = stats["hero"].tolist()
+        games = stats["games"].tolist()
+        labels = [
+            f"{g} · {rate:.0%} WR"
+            for g, rate in zip(games, stats["win_rate"].tolist(), strict=True)
+        ]
+        fig, ax = self._new_figure()
+        theme.style_axes(ax, "Heroes played")
+        ax.yaxis.grid(False)
+        ax.xaxis.grid(True, color=theme.GRID, linewidth=1)
+        bars = ax.barh(names, games, color=theme.ACCENT, zorder=3)
+        ax.bar_label(bars, labels=labels, padding=4, color=theme.INK, fontsize=8)
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+        ax.set_xlim(0, max(games) * 1.45)
+        ax.set_xlabel("Games played · win rate", color=theme.INK_2, fontsize=8, labelpad=6)
+        self._show_figure(page, fig)
 
     @staticmethod
     def _connect_hover(fig, ax, rows, games):

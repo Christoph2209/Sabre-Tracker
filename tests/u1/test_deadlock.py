@@ -67,7 +67,7 @@ def test_kda_and_fields_match_fixture(history, heroes):
     assert first["net_worth"] == 32202
     assert first["duration_s"] == 1837
     assert first["start_time"] == 1797360886
-    assert first["mode"] == 4
+    assert first["mode"] == "Ranked"  # match_mode 4, named since U2
     assert frame["won"].tolist() == [False, True, True, True, True, True]
 
 
@@ -100,14 +100,16 @@ def test_unknown_hero_falls_back_to_id(history, heroes):
 
 def test_win_loss_summary(history, heroes):
     result = summary(to_frame(history, heroes))
+    win_loss = {k: result[k] for k in ("games", "wins", "losses", "win_rate")}
 
-    assert result == {"games": 6, "wins": 5, "losses": 1, "win_rate": pytest.approx(5 / 6)}
+    assert win_loss == {"games": 6, "wins": 5, "losses": 1, "win_rate": pytest.approx(5 / 6)}
 
 
 def test_empty_frame_gives_zero_summary(heroes):
     result = summary(to_frame([], heroes))
+    win_loss = {k: result[k] for k in ("games", "wins", "losses", "win_rate")}
 
-    assert result == {"games": 0, "wins": 0, "losses": 0, "win_rate": 0.0}
+    assert win_loss == {"games": 0, "wins": 0, "losses": 0, "win_rate": 0.0}
 
 
 def test_empty_history_raises_no_games_found():

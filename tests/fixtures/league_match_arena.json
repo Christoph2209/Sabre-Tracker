@@ -1,0 +1,67 @@
+{
+  "metadata": {
+    "dataVersion": "2",
+    "matchId": "NA1_9000000002",
+    "participants": [
+      "fake-puuid-player-0001",
+      "fake-puuid-other-0003"
+    ]
+  },
+  "info": {
+    "gameCreation": 1766200000000,
+    "gameDuration": 1104,
+    "gameEndTimestamp": 1766201200000,
+    "gameStartTimestamp": 1766200090000,
+    "gameMode": "CHERRY",
+    "gameVersion": "15.24.700.1234",
+    "queueId": 1700,
+    "participants": [
+      {
+        "puuid": "fake-puuid-player-0001",
+        "riotIdGameName": "Test Player",
+        "teamId": 0,
+        "playerSubteamId": 3,
+        "subteamPlacement": 2,
+        "placement": 3,
+        "championId": 64,
+        "champLevel": 18,
+        "kills": 9,
+        "deaths": 4,
+        "assists": 3,
+        "win": true,
+        "item0": 3071,
+        "item1": 3111,
+        "item2": 6610,
+        "item3": 0,
+        "item4": 0,
+        "item5": 0,
+        "item6": 0,
+        "totalMinionsKilled": 0,
+        "neutralMinionsKilled": 0,
+        "totalDamageDealtToChampions": 41200
+      },
+      {
+        "puuid": "fake-puuid-other-0003",
+        "riotIdGameName": "Arena Partner",
+        "teamId": 0,
+        "playerSubteamId": 3,
+        "championId": 1,
+        "kills": 6,
+        "deaths": 5,
+        "assists": 8,
+        "win": true,
+        "item0": 0,
+        "item1": 0,
+        "item2": 0,
+        "item3": 0,
+        "item4": 0,
+        "item5": 0,
+        "item6": 0,
+        "totalMinionsKilled": 0,
+        "neutralMinionsKilled": 0,
+        "totalDamageDealtToChampions": 30100
+      }
+    ],
+    "teams": []
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "stage": "code-generation",
+  "unit": "u4-dota",
+  "upstream_ids": ["FR1.1", "FR1.3", "FR2.1", "FR2.2", "FR3.1", "FR5.1", "FR5.2", "FR5.3", "FR5.4", "FR5.5", "FR5.6", "FR5.7", "FR5.8", "FR6.1", "FR6.2", "FR6.3", "FR7.1", "FR7.2", "FR7.3", "FR7.5", "FR10.1"],
+  "coverage": [
+    { "id": "FR1.1", "status": "OK", "target": "src/sabre_tracker/app.py" },
+    { "id": "FR1.3", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR2.1", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR2.2", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR3.1", "status": "OK", "target": "tests/u4/test_dota_loading.py" },
+    { "id": "FR5.1", "status": "OK", "target": "tests/u4/test_dota_loading.py" },
+    { "id": "FR5.2", "status": "OK", "target": "tests/u4/test_dota_stats.py" },
+    { "id": "FR5.3", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR5.4", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR5.5", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR5.6", "status": "OK", "target": "tests/u4/test_dota_stats.py" },
+    { "id": "FR5.7", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR5.8", "status": "OK", "target": "tests/u4/test_dota_loading.py" },
+    { "id": "FR6.1", "status": "OK", "target": "tests/u4/test_dota_stats.py" },
+    { "id": "FR6.2", "status": "OK", "target": "tests/u4/test_dota_stats.py" },
+    { "id": "FR6.3", "status": "OK", "target": "tests/u4/test_dota_stats.py" },
+    { "id": "FR7.1", "status": "OK", "target": "tests/u4/test_dota_loading.py" },
+    { "id": "FR7.2", "status": "OK", "target": "tests/u4/test_dota_loading.py" },
+    { "id": "FR7.3", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR7.5", "status": "OK", "target": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "id": "FR10.1", "status": "OK", "target": "tests/u4/test_dota_loading.py" }
+  ]
+}

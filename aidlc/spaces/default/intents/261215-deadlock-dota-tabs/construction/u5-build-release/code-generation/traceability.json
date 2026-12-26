@@ -1,0 +1,11 @@
+{
+  "stage": "code-generation",
+  "unit": "u5-build-release",
+  "upstream_ids": ["FR9.1", "FR9.2", "FR9.3", "FR9.4"],
+  "coverage": [
+    { "id": "FR9.1", "status": "OK", "target": "tests/u5/test_build_setup.py" },
+    { "id": "FR9.2", "status": "OK", "target": "tests/u5/test_build_setup.py" },
+    { "id": "FR9.3", "status": "OK", "target": "README.md" },
+    { "id": "FR9.4", "status": "OK", "target": "tests/u5/test_runtime_key.py" }
+  ]
+}

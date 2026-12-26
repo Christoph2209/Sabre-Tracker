@@ -1,0 +1,9 @@
+[
+  {"match_id": 9070284784, "player_slot": 4, "radiant_win": false, "duration": 2519, "game_mode": 3, "lobby_type": 1, "hero_id": 53, "kills": 15, "deaths": 8, "assists": 10, "gold_per_min": 943, "xp_per_min": 1007, "last_hits": 671, "start_time": 1793463494},
+  {"match_id": 9025128045, "player_slot": 0, "radiant_win": true, "duration": 2375, "game_mode": 22, "lobby_type": 7, "hero_id": 53, "kills": 13, "deaths": 2, "assists": 16, "gold_per_min": 1025, "xp_per_min": 948, "last_hits": 655, "start_time": 1790890789},
+  {"match_id": 9022320872, "player_slot": 129, "radiant_win": false, "duration": 2328, "game_mode": 22, "lobby_type": 7, "hero_id": 70, "kills": 14, "deaths": 1, "assists": 6, "gold_per_min": 799, "xp_per_min": 1118, "last_hits": 439, "start_time": 1790717674},
+  {"match_id": 9022273523, "player_slot": 0, "radiant_win": true, "duration": 2641, "game_mode": 22, "lobby_type": 7, "hero_id": 19, "kills": 11, "deaths": 4, "assists": 17, "gold_per_min": 690, "xp_per_min": 1089, "last_hits": 395, "start_time": 1790714512},
+  {"match_id": 9021740965, "player_slot": 131, "radiant_win": false, "duration": 2431, "game_mode": 22, "lobby_type": 7, "hero_id": 21, "kills": 17, "deaths": 5, "assists": 12, "gold_per_min": 747, "xp_per_min": 1104, "last_hits": 334, "start_time": 1790692007},
+  {"match_id": 9020864072, "player_slot": 131, "radiant_win": true, "duration": 2413, "game_mode": 22, "lobby_type": 7, "hero_id": 53, "kills": 8, "deaths": 4, "assists": 11, "gold_per_min": 776, "xp_per_min": 711, "last_hits": 571, "start_time": 1790625491},
+  {"match_id": 9020618005, "player_slot": 4, "radiant_win": true, "duration": 1769, "game_mode": 22, "lobby_type": 7, "hero_id": 53, "kills": 12, "deaths": 0, "assists": 13, "gold_per_min": 889, "xp_per_min": 810, "last_hits": 380, "start_time": 1790615045}
+]

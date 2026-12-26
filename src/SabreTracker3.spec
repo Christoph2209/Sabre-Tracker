@@ -1,11 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
+# Build from src/ with: pyinstaller SabreTracker3.spec
+# No API key file is bundled: the app reads it at runtime from a file next to the .exe.
 
 
 a = Analysis(
-    ['TrackerUI.py'],
-    pathex=[],
+    ['sabre_tracker/__main__.py'],
+    pathex=['.'],
     binaries=[],
-    datas=[('icon.png', 'src'), ('.env', '.')],
+    datas=[('icon.png', 'src')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

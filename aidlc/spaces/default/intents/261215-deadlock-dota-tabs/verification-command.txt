@@ -1,1 +1,1 @@
-python -m pytest tests -q && black --check src/sabre_tracker tests && ruff check src/sabre_tracker tests && python -c "import sys; sys.path.insert(0, 'src'); import sabre_tracker.app"
+".venv/Scripts/python.exe" -m pytest tests -q && ".venv/Scripts/python.exe" -m black --check src/sabre_tracker tests && ".venv/Scripts/python.exe" -m ruff check src/sabre_tracker tests && ".venv/Scripts/python.exe" -c "import sys; sys.path.insert(0, 'src'); import sabre_tracker.app"

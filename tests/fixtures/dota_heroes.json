@@ -1,0 +1,6 @@
+{
+  "19": {"id": 19, "name": "npc_dota_hero_tiny", "localized_name": "Tiny", "img": "/apps/dota2/images/dota_react/heroes/tiny.png?", "icon": "/apps/dota2/images/dota_react/heroes/icons/tiny.png?"},
+  "21": {"id": 21, "name": "npc_dota_hero_windrunner", "localized_name": "Windranger", "img": "/apps/dota2/images/dota_react/heroes/windrunner.png?", "icon": "/apps/dota2/images/dota_react/heroes/icons/windrunner.png?"},
+  "53": {"id": 53, "name": "npc_dota_hero_furion", "localized_name": "Nature's Prophet", "img": "/apps/dota2/images/dota_react/heroes/furion.png?", "icon": "/apps/dota2/images/dota_react/heroes/icons/furion.png?"},
+  "70": {"id": 70, "name": "npc_dota_hero_ursa", "localized_name": "Ursa", "img": "/apps/dota2/images/dota_react/heroes/ursa.png?", "icon": "/apps/dota2/images/dota_react/heroes/icons/ursa.png?"}
+}

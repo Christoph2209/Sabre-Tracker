@@ -1,0 +1,97 @@
+{
+  "metadata": {
+    "dataVersion": "2",
+    "matchId": "NA1_9000000003",
+    "participants": [
+      "fake-puuid-other-0002",
+      "fake-puuid-player-0001"
+    ]
+  },
+  "info": {
+    "gameCreation": 1766300000000,
+    "gameDuration": 1837,
+    "gameEndTimestamp": 1766301900000,
+    "gameStartTimestamp": 1766300063000,
+    "gameVersion": "15.24.700.1234",
+    "queueId": 420,
+    "participants": [
+      {
+        "puuid": "fake-puuid-other-0002",
+        "riotIdGameName": "Someone Else",
+        "summonerId": "fake-summoner-0002",
+        "teamId": 200,
+        "teamPosition": "BOTTOM",
+        "role": "CARRY",
+        "championId": 157,
+        "championTransform": 0,
+        "champLevel": 16,
+        "kills": 4,
+        "deaths": 9,
+        "assists": 3,
+        "win": false,
+        "item0": 3153,
+        "item1": 3006,
+        "item2": 0,
+        "item3": 0,
+        "item4": 0,
+        "item5": 0,
+        "item6": 3340,
+        "totalMinionsKilled": 190,
+        "neutralMinionsKilled": 4,
+        "totalDamageDealtToChampions": 15400,
+        "goldEarned": 11000,
+        "perks": {
+          "statPerks": {"defense": 5001, "flex": 5008, "offense": 5005},
+          "styles": [
+            {"style": 8000, "selections": [{"perk": 8010}, {"perk": 9111}, {"perk": 9104}, {"perk": 8299}]},
+            {"style": 8400, "selections": [{"perk": 8444}, {"perk": 8242}]}
+          ]
+        }
+      },
+      {
+        "puuid": "fake-puuid-player-0001",
+        "riotIdGameName": "Test Player",
+        "summonerId": "fake-summoner-0001",
+        "teamId": 100,
+        "teamPosition": "BOTTOM",
+        "role": "CARRY",
+        "championId": 222,
+        "championTransform": 0,
+        "champLevel": 17,
+        "kills": 11,
+        "deaths": 2,
+        "assists": 7,
+        "win": true,
+        "firstBloodKill": false,
+        "gameEndedInEarlySurrender": false,
+        "gameEndedInSurrender": false,
+        "item0": 1055,
+        "item1": 6672,
+        "item2": 3006,
+        "item3": 3031,
+        "item4": 0,
+        "item5": 3094,
+        "item6": 3363,
+        "totalMinionsKilled": 231,
+        "neutralMinionsKilled": 12,
+        "totalDamageDealtToChampions": 28754,
+        "totalDamageTaken": 17000,
+        "goldEarned": 15210,
+        "visionScore": 21,
+        "wardsPlaced": 9,
+        "wardsKilled": 3,
+        "perks": {
+          "statPerks": {"defense": 5001, "flex": 5008, "offense": 5005},
+          "styles": [
+            {"style": 8000, "selections": [{"perk": 8008}, {"perk": 9111}, {"perk": 9104}, {"perk": 8014}]},
+            {"style": 8100, "selections": [{"perk": 8139}, {"perk": 8135}]}
+          ]
+        }
+      }
+    ],
+    "teams": [
+      {"teamId": 100, "win": true, "objectives": {"baron": {"kills": 1}, "dragon": {"kills": 3}, "horde": {"kills": 3}, "riftHerald": {"kills": 1}, "tower": {"kills": 9}, "inhibitor": {"kills": 2}}},
+      {"teamId": 200, "win": false, "objectives": {"baron": {"kills": 0}, "dragon": {"kills": 1}, "horde": {"kills": 3}, "riftHerald": {"kills": 0}, "tower": {"kills": 3}, "inhibitor": {"kills": 0}}}
+    ]
+  }
+}

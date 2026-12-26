@@ -22,6 +22,11 @@ STEAM64_BASE = 76561197960265728
 MAX_ACCOUNT_ID = 4294967295
 STEAM_ID_ERROR = "Steam ID must be digits: your Steam friend code or 17-digit Steam ID"
 
+KEY_FILE_NAME = ".env"
+RIOT_KEY_NAME = "riot_api_key"
+# Display names for the keys the app knows, used in the "no key" message.
+KEY_LABELS = {RIOT_KEY_NAME: "Riot API key"}
+
 
 class SettingsError(Exception):
     """The settings file could not be saved."""
@@ -29,6 +34,18 @@ class SettingsError(Exception):
 
 class SteamIdError(ValueError):
     """The text typed in the Steam ID box is not a valid Steam ID."""
+
+
+class MissingApiKey(Exception):
+    """An API key is not set. ``message`` names the key and the file it goes in."""
+
+    def __init__(self, name, path):
+        label = KEY_LABELS.get(name, f"API key '{name}'")
+        message = f"No {label} found. Add a line {name}=<your key> to {path}."
+        super().__init__(message)
+        self.name = name
+        self.path = path
+        self.message = message
 
 
 def app_data_dir():
@@ -111,12 +128,17 @@ def _key_file_dir():
     return Path(__file__).resolve().parent.parent
 
 
+def key_file_path():
+    """Return the path of the ``.env`` file that ``load_api_key`` reads."""
+    return _key_file_dir() / KEY_FILE_NAME
+
+
 def load_api_key(name):
     """Return the API key called ``name`` from the ``.env`` file, or ``None`` when absent.
 
     The file is read at call time. The value is never logged.
     """
-    path = _key_file_dir() / ".env"
+    path = key_file_path()
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.read().splitlines()
@@ -131,3 +153,14 @@ def load_api_key(name):
             value = value.strip().strip("'\"")
             return value or None
     return None
+
+
+def require_api_key(name):
+    """Return the API key called ``name``, or raise ``MissingApiKey`` saying where it goes.
+
+    The value is never logged.
+    """
+    value = load_api_key(name)
+    if not value:
+        raise MissingApiKey(name, key_file_path())
+    return value

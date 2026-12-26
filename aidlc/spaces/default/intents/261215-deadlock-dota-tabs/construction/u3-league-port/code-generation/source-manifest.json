@@ -1,0 +1,24 @@
+{
+  "stage": "code-generation",
+  "unit": "u3-league-port",
+  "version": 1,
+  "writes": [
+    { "path": "src/sabre_tracker/games/league.py" },
+    { "path": "src/sabre_tracker/ui/tabs/league_tab.py" },
+    { "path": "src/sabre_tracker/settings.py" },
+    { "path": "src/sabre_tracker/app.py" },
+    { "path": "pyproject.toml" },
+    { "path": ".github/workflows/checks.yml" },
+    { "path": "tests/u3/__init__.py" },
+    { "path": "tests/u3/conftest.py" },
+    { "path": "tests/u3/test_settings_keys.py" },
+    { "path": "tests/u3/test_league.py" },
+    { "path": "tests/u3/test_league_stats.py" },
+    { "path": "tests/fixtures/league_account.json" },
+    { "path": "tests/fixtures/league_match_ids.json" },
+    { "path": "tests/fixtures/league_match_ranked.json" },
+    { "path": "tests/fixtures/league_match_arena.json" },
+    { "path": "tests/fixtures/league_champions.json" },
+    { "path": "tests/fixtures/league_items.json" }
+  ]
+}

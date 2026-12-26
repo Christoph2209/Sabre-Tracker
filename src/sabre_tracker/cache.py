@@ -1,11 +1,14 @@
 """MatchCache: a local copy of each match's details, one folder per game.
 
 Files live at ``<app data>/<game>/matches/<match_id>.json``, so IDs from different
-games never collide. Writes are atomic, and a broken file counts as missing.
+games never collide. Each game can also keep a saved list of a player's recent games at
+``<app data>/<game>/players/<player_id>.json``, shown when the service is down. Writes
+are atomic, and a broken file counts as missing.
 """
 
 import json
 import logging
+import time
 
 from sabre_tracker.settings import app_data_dir, write_json_atomic
 
@@ -49,3 +52,57 @@ class MatchCache:
     def put(self, match_id, data):
         """Save the match JSON atomically. Raises ``OSError`` when it cannot be written."""
         write_json_atomic(self._path(match_id), data)
+
+    # -------------------------------
+    # Saved player game lists (PlayerGameList)
+    # -------------------------------
+    @property
+    def players_folder(self):
+        """The folder holding this game's saved player game lists (read at call time)."""
+        return app_data_dir() / self.game / "players"
+
+    def _player_path(self, player_id):
+        """Path of a player's saved list. Raises ``ValueError`` for an unsafe player ID."""
+        text = str(player_id)
+        if _safe_name(text) != text:
+            raise ValueError(f"Not a usable player ID: {player_id!r}")
+        return self.players_folder / f"{text}.json"
+
+    def save_player_games(self, player_id, matches, now=None):
+        """Save a player's raw match-history entries atomically, with the time saved.
+
+        Writes ``match_ids``, ``matches`` and ``saved_at`` (Unix seconds). Raises
+        ``ValueError`` for an unsafe player ID and ``OSError`` when it cannot be written.
+        """
+        matches = list(matches)
+        data = {
+            "match_ids": [m.get("match_id") for m in matches if isinstance(m, dict)],
+            "matches": matches,
+            "saved_at": int(time.time() if now is None else now),
+        }
+        write_json_atomic(self._player_path(player_id), data)
+
+    def load_player_games(self, player_id):
+        """Return ``(matches, saved_at)``, or ``None`` when missing, broken or the wrong shape."""
+        path = self._player_path(player_id)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as e:
+            log.warning("Ignoring unreadable saved game list %s: %s", path, e)
+            return None
+        if not isinstance(data, dict):
+            log.warning("Ignoring saved game list with the wrong shape: %s", path)
+            return None
+        matches, saved_at = data.get("matches"), data.get("saved_at")
+        if (
+            not isinstance(matches, list)
+            or not all(isinstance(m, dict) for m in matches)
+            or isinstance(saved_at, bool)
+            or not isinstance(saved_at, (int, float))
+        ):
+            log.warning("Ignoring saved game list with the wrong shape: %s", path)
+            return None
+        return matches, saved_at

@@ -1,0 +1,26 @@
+{
+  "stage": "code-generation",
+  "unit": "u3-league-port",
+  "upstream_ids": [
+    "FR1.1",
+    "FR1.3",
+    "FR2.5",
+    "FR3.2",
+    "FR7.1",
+    "FR7.3",
+    "FR7.5",
+    "FR9.4",
+    "FR10.3"
+  ],
+  "coverage": [
+    { "id": "FR1.1", "status": "OK", "target": "src/sabre_tracker/app.py" },
+    { "id": "FR1.3", "status": "OK", "target": "tests/u3/test_league_stats.py" },
+    { "id": "FR2.5", "status": "OK", "target": "tests/u3/test_league.py" },
+    { "id": "FR3.2", "status": "OK", "target": "tests/u3/test_league.py" },
+    { "id": "FR7.1", "status": "OK", "target": "src/sabre_tracker/ui/tabs/league_tab.py" },
+    { "id": "FR7.3", "status": "OK", "target": "src/sabre_tracker/ui/tabs/league_tab.py" },
+    { "id": "FR7.5", "status": "OK", "target": "src/sabre_tracker/ui/tabs/league_tab.py" },
+    { "id": "FR9.4", "status": "OK", "target": "tests/u3/test_settings_keys.py" },
+    { "id": "FR10.3", "status": "OK", "target": "tests/u3/test_league.py" }
+  ]
+}

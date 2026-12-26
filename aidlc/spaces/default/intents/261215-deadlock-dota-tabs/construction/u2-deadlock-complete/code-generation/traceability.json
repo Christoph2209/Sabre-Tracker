@@ -1,0 +1,22 @@
+{
+  "stage": "code-generation",
+  "unit": "u2-deadlock-complete",
+  "upstream_ids": ["FR1.3", "FR4.2", "FR4.3", "FR4.5", "FR4.6", "FR4.7", "FR4.8", "FR4.9", "FR6.1", "FR6.2", "FR6.3", "FR7.1", "FR7.2", "FR7.3", "FR10.1"],
+  "coverage": [
+    { "id": "FR1.3", "status": "OK", "target": "src/sabre_tracker/ui/tabs/deadlock_tab.py" },
+    { "id": "FR4.2", "status": "OK", "target": "tests/u2/test_deadlock_stats.py" },
+    { "id": "FR4.3", "status": "OK", "target": "src/sabre_tracker/ui/tabs/deadlock_tab.py" },
+    { "id": "FR4.5", "status": "OK", "target": "src/sabre_tracker/ui/tabs/deadlock_tab.py" },
+    { "id": "FR4.6", "status": "OK", "target": "tests/u2/test_deadlock_items.py" },
+    { "id": "FR4.7", "status": "OK", "target": "tests/u2/test_deadlock_stats.py" },
+    { "id": "FR4.8", "status": "OK", "target": "tests/u2/test_deadlock_items.py" },
+    { "id": "FR4.9", "status": "OK", "target": "tests/u2/test_deadlock_items.py" },
+    { "id": "FR6.1", "status": "OK", "target": "tests/u2/test_deadlock_stats.py" },
+    { "id": "FR6.2", "status": "OK", "target": "tests/u2/test_deadlock_stats.py" },
+    { "id": "FR6.3", "status": "OK", "target": "tests/u2/test_deadlock_stats.py" },
+    { "id": "FR7.1", "status": "OK", "target": "tests/u2/test_deadlock_loading.py" },
+    { "id": "FR7.2", "status": "OK", "target": "tests/u2/test_cache_player_games.py" },
+    { "id": "FR7.3", "status": "OK", "target": "tests/u2/test_deadlock_loading.py" },
+    { "id": "FR10.1", "status": "OK", "target": "tests/u2/test_deadlock_items.py" }
+  ]
+}

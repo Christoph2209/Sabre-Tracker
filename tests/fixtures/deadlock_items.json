@@ -1,0 +1,146 @@
+[
+  {
+    "id": 725153709,
+    "name": "Disengaging Sigil",
+    "type": "ability",
+    "shopable": null,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/abilities/fencer/fencer_sigil.png",
+    "shop_image": null
+  },
+  {
+    "id": 1998374645,
+    "name": "Mystic Burst",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/magic_burst.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/mystic_burst.png"
+  },
+  {
+    "id": 2006773718,
+    "name": "Riposte",
+    "type": "ability",
+    "shopable": null,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/abilities/fencer/fencer_riposte.png",
+    "shop_image": null
+  },
+  {
+    "id": 968099481,
+    "name": "Extra Spirit",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/tech_damage.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/extra_spirit.png"
+  },
+  {
+    "id": 147493976,
+    "name": "Flawless Advance",
+    "type": "ability",
+    "shopable": null,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/abilities/fencer/fencer_lungingstab.png",
+    "shop_image": null
+  },
+  {
+    "id": 754480263,
+    "name": "Mystic Expansion",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/tech_range.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/mystic_reach.png"
+  },
+  {
+    "id": 7409189,
+    "name": "Improved Spirit",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/soaring_spirit.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/improved_spirit.png"
+  },
+  {
+    "id": 494112189,
+    "name": "Itani Lo Sahn",
+    "type": "ability",
+    "shopable": null,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/abilities/fencer/fencer_ult.png",
+    "shop_image": null
+  },
+  {
+    "id": 1813726886,
+    "name": "Slowing Hex",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/immobilize.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/slowing_hex.png"
+  },
+  {
+    "id": 3970837787,
+    "name": "Enchanter's Emblem",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/tech_shield_pulse.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/vitality/enchanters_emblem.png"
+  },
+  {
+    "id": 3731635960,
+    "name": "Dispel Magic",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_armor/debuff_remover.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/vitality/debuff_remover.png"
+  },
+  {
+    "id": 876563814,
+    "name": "Spirit Lifesteal",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/health_stealing_tech.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/vitality/spirit_lifesteal.png"
+  },
+  {
+    "id": 395944548,
+    "name": "Torment Pulse",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/torment_aura.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/torment_pulse.png"
+  },
+  {
+    "id": 2121044373,
+    "name": "Tankbuster",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/magic_shock.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/tankbuster.png"
+  },
+  {
+    "id": 3270001687,
+    "name": "Warp Stone",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_weapon/warp_stone.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/vitality/warp_stone.png"
+  },
+  {
+    "id": 3261353684,
+    "name": "Superior Cooldown",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/spiritual_flow.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/superior_cooldown.png"
+  },
+  {
+    "id": 2519598785,
+    "name": "Boundless Spirit",
+    "type": "upgrade",
+    "shopable": true,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_tech/boundless_spirit.png",
+    "shop_image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/items/spirit/boundless_spirit.png"
+  },
+  {
+    "id": 1248737459,
+    "name": "Ammo Scavenger",
+    "type": "upgrade",
+    "shopable": false,
+    "image": "https://assets-bucket.deadlock-api.com/assets-api-res/images/upgrades/mods_weapon/ammo_scavenger.png",
+    "shop_image": null
+  }
+]

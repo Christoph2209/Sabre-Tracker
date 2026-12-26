@@ -1,0 +1,55 @@
+{
+  "match_info": {
+    "match_id": 154923513,
+    "match_mode": 4,
+    "players": [
+      {
+        "account_id": 895035338,
+        "hero_id": 14,
+        "team": 1,
+        "items": [
+          {"game_time_s": 11, "item_id": 1235098866},
+          {"game_time_s": 71, "item_id": 3862866912},
+          {"game_time_s": 1341, "item_id": 334300056},
+          {"game_time_s": 1616, "item_id": 3190606822},
+          {"game_time_s": 1422, "item_id": 2240607294},
+          {"game_time_s": 1526, "item_id": 3190606822}
+        ]
+      },
+      {
+        "account_id": 399289886,
+        "hero_id": 77,
+        "team": 1,
+        "items": [
+          {"game_time_s": 16, "item_id": 725153709},
+          {"game_time_s": 60, "item_id": 1998374645},
+          {"game_time_s": 106, "item_id": 2006773718},
+          {"game_time_s": 106, "item_id": 2006773718},
+          {"game_time_s": 224, "item_id": 968099481},
+          {"game_time_s": 226, "item_id": 147493976},
+          {"game_time_s": 227, "item_id": 147493976},
+          {"game_time_s": 291, "item_id": 147493976},
+          {"game_time_s": 310, "item_id": 754480263},
+          {"game_time_s": 310, "item_id": 7409189},
+          {"game_time_s": 325, "item_id": 494112189},
+          {"game_time_s": 479, "item_id": 1813726886},
+          {"game_time_s": 546, "item_id": 3970837787},
+          {"game_time_s": 643, "item_id": 147493976},
+          {"game_time_s": 677, "item_id": 2006773718},
+          {"game_time_s": 698, "item_id": 725153709},
+          {"game_time_s": 712, "item_id": 3731635960},
+          {"game_time_s": 754, "item_id": 876563814},
+          {"game_time_s": 764, "item_id": 494112189},
+          {"game_time_s": 847, "item_id": 725153709},
+          {"game_time_s": 924, "item_id": 395944548},
+          {"game_time_s": 983, "item_id": 2121044373},
+          {"game_time_s": 1085, "item_id": 725153709},
+          {"game_time_s": 1154, "item_id": 3270001687},
+          {"game_time_s": 1278, "item_id": 494112189},
+          {"game_time_s": 1403, "item_id": 3261353684},
+          {"game_time_s": 1645, "item_id": 2519598785}
+        ]
+      }
+    ]
+  }
+}

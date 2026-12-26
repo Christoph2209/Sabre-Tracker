@@ -1,0 +1,19 @@
+{
+  "stage": "code-generation",
+  "unit": "u2-deadlock-complete",
+  "version": 1,
+  "writes": [
+    { "path": "src/sabre_tracker/cache.py" },
+    { "path": "src/sabre_tracker/games/deadlock.py" },
+    { "path": "src/sabre_tracker/ui/tabs/deadlock_tab.py" },
+    { "path": "tests/u1/test_deadlock.py" },
+    { "path": "tests/fixtures/deadlock_items.json" },
+    { "path": "tests/fixtures/deadlock_match_metadata.json" },
+    { "path": "tests/u2/__init__.py" },
+    { "path": "tests/u2/conftest.py" },
+    { "path": "tests/u2/test_cache_player_games.py" },
+    { "path": "tests/u2/test_deadlock_items.py" },
+    { "path": "tests/u2/test_deadlock_loading.py" },
+    { "path": "tests/u2/test_deadlock_stats.py" }
+  ]
+}

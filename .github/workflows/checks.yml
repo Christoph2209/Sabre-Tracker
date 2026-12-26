@@ -10,6 +10,8 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    # The whole run takes about a minute; a stuck run is stopped instead of using up minutes.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -26,8 +28,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      # The old scripts (src/TrackerUI.py, src/LeagueTracker.py, src/ValorantTracker.py)
-      # are excluded in pyproject.toml until U3 retires them.
+      # The old src/ValorantTracker.py is kept as it is and excluded in pyproject.toml.
+      # Only the sabre_tracker package and the tests are checked.
       - name: Black
         run: black --check src/sabre_tracker tests
 
@@ -37,3 +39,8 @@ jobs:
       # Tests use no network and no display, so no tk or X server is needed.
       - name: Tests
         run: python -m pytest tests -q
+
+      # The same last step as the project check: the whole app, all three tabs included,
+      # imports without opening a window. tkinter itself is imported but no window is made.
+      - name: App imports
+        run: python -c "import sys; sys.path.insert(0, 'src'); import sabre_tracker.app"

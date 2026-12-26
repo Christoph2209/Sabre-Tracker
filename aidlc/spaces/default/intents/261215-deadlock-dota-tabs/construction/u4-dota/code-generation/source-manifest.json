@@ -1,0 +1,16 @@
+{
+  "stage": "code-generation",
+  "unit": "u4-dota",
+  "version": 1,
+  "writes": [
+    { "path": "src/sabre_tracker/games/dota.py" },
+    { "path": "src/sabre_tracker/ui/tabs/dota_tab.py" },
+    { "path": "src/sabre_tracker/app.py" },
+    { "path": "tests/u4/__init__.py" },
+    { "path": "tests/u4/conftest.py" },
+    { "path": "tests/u4/test_dota_loading.py" },
+    { "path": "tests/u4/test_dota_stats.py" },
+    { "path": "tests/fixtures/dota_matches.json" },
+    { "path": "tests/fixtures/dota_heroes.json" }
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "id": -1,
+    "name": "None",
+    "description": "",
+    "alias": "None",
+    "contentId": "",
+    "squarePortraitPath": "/lol-game-data/assets/v1/champion-icons/-1.png",
+    "roles": []
+  },
+  {
+    "id": 1,
+    "name": "Annie",
+    "description": "the Dark Child",
+    "alias": "Annie",
+    "contentId": "0b95894e-0df2-470e-b282-6c5f5cf41955",
+    "squarePortraitPath": "/lol-game-data/assets/v1/champion-icons/1.png",
+    "roles": ["mage", "support"]
+  },
+  {
+    "id": 64,
+    "name": "Lee Sin",
+    "description": "the Blind Monk",
+    "alias": "LeeSin",
+    "contentId": "58166fc6-1571-47e1-884f-680ef6e7488e",
+    "squarePortraitPath": "/lol-game-data/assets/v1/champion-icons/64.png",
+    "roles": ["fighter", "assassin"]
+  },
+  {
+    "id": 103,
+    "name": "Ahri",
+    "description": "the Nine-Tailed Fox",
+    "alias": "Ahri",
+    "contentId": "9bb28454-55ae-4cbe-9adb-c0fcd878680d",
+    "squarePortraitPath": "/lol-game-data/assets/v1/champion-icons/103.png",
+    "roles": ["mage", "assassin"]
+  },
+  {
+    "id": 157,
+    "name": "Yasuo",
+    "description": "the Unforgiven",
+    "alias": "Yasuo",
+    "contentId": "23b8e9d6-e81c-47fa-9b96-491dd2d1f2d2",
+    "squarePortraitPath": "/lol-game-data/assets/v1/champion-icons/157.png",
+    "roles": ["fighter", "assassin"]
+  },
+  {
+    "id": 222,
+    "name": "Jinx",
+    "description": "the Loose Cannon",
+    "alias": "Jinx",
+    "contentId": "e0bf4d3b-b792-41a7-9326-6eac112b69e3",
+    "squarePortraitPath": "/lol-game-data/assets/v1/champion-icons/222.png",
+    "roles": ["marksman"]
+  }
+]

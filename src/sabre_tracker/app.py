@@ -1,8 +1,8 @@
 """App: the program entry point. Builds the main window with one tab per game.
 
 The window is built inside ``main()``, never at import time, so every other module can
-be imported without a display. Later units insert League of Legends before Deadlock
-and Dota 2 after it.
+be imported without a display. The game tabs are League of Legends, Deadlock, then
+Dota 2.
 """
 
 import logging
@@ -15,6 +15,8 @@ from PIL import Image, ImageTk
 
 from sabre_tracker.ui import theme
 from sabre_tracker.ui.tabs.deadlock_tab import DeadlockTab
+from sabre_tracker.ui.tabs.dota_tab import DotaTab
+from sabre_tracker.ui.tabs.league_tab import LeagueTab
 
 log = logging.getLogger(__name__)
 
@@ -69,8 +71,12 @@ def build_window():
     games.pack(fill="both", expand=True)
 
     # Each game gets its own frame, so a search on one tab never touches another.
+    league = LeagueTab(games)
+    games.add(league, text="League of Legends")
     deadlock = DeadlockTab(games)
     games.add(deadlock, text="Deadlock")
+    dota2 = DotaTab(games)
+    games.add(dota2, text="Dota 2")
     return root
 
 

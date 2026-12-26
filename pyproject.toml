@@ -8,19 +8,17 @@ requires-python = ">=3.13"
 [tool.black]
 line-length = 100
 target-version = ["py313"]
-# The old scripts are left as they are until U3 retires them.
+# The old Valorant script is kept as it is and not part of the app.
 extend-exclude = '''
-^/src/(TrackerUI|LeagueTracker|ValorantTracker)\.py$
+^/src/ValorantTracker\.py$
 '''
 
 [tool.ruff]
 line-length = 100
 target-version = "py313"
 src = ["src", "tests"]
-# The old scripts are left as they are until U3 retires them.
+# The old Valorant script is kept as it is and not part of the app.
 extend-exclude = [
-    "src/TrackerUI.py",
-    "src/LeagueTracker.py",
     "src/ValorantTracker.py",
 ]
 
